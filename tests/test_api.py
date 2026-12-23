@@ -281,6 +281,26 @@ class MiraApiTests(unittest.TestCase):
                 data={"script":"auto"})
         self.assertEqual(response.status_code, 415)
 
+    def test_meitei_pdf_ocr_uses_selectable_text_without_ocr_model(self):
+        from unittest.mock import MagicMock
+        page = MagicMock()
+        page.get_size.return_value = (612, 792)
+        page.get_textpage.return_value.get_text_range.return_value = (
+            "Meitei language document with selectable embedded text. "
+            "This page has enough content to bypass OCR safely."
+        )
+        document = MagicMock()
+        document.__len__.return_value = 1
+        document.__getitem__.return_value = page
+        fake_pdfium = MagicMock()
+        fake_pdfium.PdfDocument.return_value = document
+        with patch.dict("sys.modules", {"pypdfium2": fake_pdfium}):
+            result = mira._ne_ocr_pdf_predict(b"%PDF-1.7 mock")
+        self.assertEqual(result["embedded_text_pages"], 1)
+        self.assertEqual(result["ocr_pages"], 0)
+        self.assertEqual(result["pages"][0]["source"], "embedded_text")
+        self.assertIn("selectable embedded text", result["text"])
+
     def test_meitei_pdf_ocr_requires_local_provider_for_scanned_pages(self):
         from unittest.mock import MagicMock
         page = MagicMock()
