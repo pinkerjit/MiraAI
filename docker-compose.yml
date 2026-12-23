@@ -1,4 +1,16 @@
 services:
+  redis:
+    image: redis:7-alpine
+    container_name: mira-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - redis_data:/data
   ollama:
     image: ollama/ollama:latest
     container_name: mira-ollama
@@ -14,12 +26,17 @@ services:
     container_name: mira-local
     restart: unless-stopped
     depends_on:
-      - ollama
+      ollama:
+        condition: service_started
+      redis:
+        condition: service_healthy
     env_file:
       - .env.local
     environment:
       MIRA_PROVIDER: ollama
       OLLAMA_BASE_URL: http://ollama:11434
+      MIRA_REDIS_URL: redis://redis:6379/0
+      MIRA_RATE_LIMIT_REQUIRE_SHARED: "true"
       MIRA_DB_PATH: /app/data/mira.db
       WHISPER_DOWNLOAD_ROOT: /app/models/whisper
       MIRA_PIPER_MODEL: /app/models/piper/en_US-lessac-medium.onnx
@@ -44,6 +61,7 @@ services:
       - caddy_data:/data
       - caddy_config:/config
 volumes:
+  redis_data:
   ollama_models:
   caddy_data:
   caddy_config:
