@@ -18,5 +18,12 @@
 <div class="lab-actions"><button id="run">Run</button><button class="secondary" id="clear" type="button">Clear</button></div>
 <p class="notice" id="method"></p></section>
 <section class="lab-card"><h2>Result</h2><div id="result" class="result" aria-live="polite">Your result will appear here.</div><div class="lab-actions"><button class="secondary" id="copy" type="button">Copy result</button></div></section>
+<section class="lab-card"><h2>Script converter · Experimental</h2>
+<p class="notice">Partial character mapping only. This is not yet a complete orthographic converter; unsupported signs are preserved and listed so they are not silently lost.</p>
+<div class="lab-row"><div><label for="convertSource">From</label><select id="convertSource"><option>Meitei Mayek</option><option>Bengali script</option></select></div><div><label for="convertTarget">To</label><select id="convertTarget"><option>Bengali script</option><option>Meitei Mayek</option></select></div></div>
+<label for="convertInput">Text to convert</label><textarea id="convertInput" maxlength="4000" placeholder="Paste Meitei Mayek or Bengali-script text…"></textarea>
+<div class="lab-actions"><button id="convertRun" type="button">Convert script</button></div>
+<label>Converted text</label><div id="convertResult" class="result" aria-live="polite">Converted text will appear here.</div>
+<p class="notice" id="convertNotice"></p></section>
 <section class="lab-card"><h2>Capability status</h2><div id="capabilities"><p class="muted">Loading…</p></div><p class="notice">Machine-generated suggestions are not native-speaker verified. Exact corpus matches include their source, license and review status. This lab does not pretend unsupported script conversions or OCR are available.</p></section>
 </main><script src="/static/meitei.js" defer></script></body></html>
