@@ -4,7 +4,7 @@ This repository contains a mobile-first Mira AI web app intended to be opened, r
 
 ## Current implementation
 - FastAPI backend serving the web app and a Gemini chat endpoint.
-- Gemini API key is read only from the server-side `GEMINI_API_KEY` environment variable.
+- Gemini 3.8 Flash is the default model. The Gemini API key is read only from the server-side `GEMINI_API_KEY` environment variable.
 - Responsive chat interface designed for iPhone Safari.
 - Browser speech recognition where available; iPhone keyboard dictation is the fallback.
 - Browser text-to-speech for spoken replies.
