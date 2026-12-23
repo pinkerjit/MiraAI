@@ -1208,7 +1208,7 @@ async def meitei_language_status():
 @app.post("/api/language/spellcheck")
 async def meitei_spellcheck(payload: MeiteiSpellcheckRequest):
     """Suggest nearby approved dictionary words; never rewrites user text."""
-    tokens = list(re.finditer(r"[^\\W_]+", payload.text, flags=re.UNICODE))
+    tokens = list(re.finditer(r"[^\W_]+", payload.text, flags=re.UNICODE))
     if len(tokens) > 30:
         raise HTTPException(400, "Spellcheck supports up to 30 words per request.")
     if not tokens:
