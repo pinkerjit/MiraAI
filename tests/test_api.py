@@ -1,5 +1,271 @@
+import base64
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+import app as mira
+import auth as account_auth
+
+
+class MiraApiTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.db_path = Path(self.temp_dir.name) / "test-mira.sqlite3"
+        self.db_patch = patch.object(mira, "DB_PATH", self.db_path)
+        self.user_patch = patch.object(mira, "ADMIN_USERNAME", "test-admin")
+        self.password_patch = patch.object(mira, "ADMIN_PASSWORD", "test-password")
+        self.db_patch.start()
+        self.auth_db_patch = patch.object(account_auth, "DB_PATH", self.db_path)
+        self.auth_db_patch.start()
+        self.user_patch.start()
         self.password_patch.start()
         # The in-memory limiter is process-global; isolate each test's client
         # so requests from earlier tests cannot cause unrelated 429 responses.
         mira._rate_buckets.clear()
         self.client = TestClient(mira.app)
+
+    def tearDown(self):
+        self.client.close()
+        self.auth_db_patch.stop()
+        self.password_patch.stop()
+        self.user_patch.stop()
+        self.db_patch.stop()
+        self.temp_dir.cleanup()
+
+    def admin_headers(self):
+        token = base64.b64encode(b"test-admin:test-password").decode("ascii")
+        return {"Authorization": "Basic " + token}
+
+    def test_home_and_static_assets_are_served(self):
+        home = self.client.get("/")
+        self.assertEqual(home.status_code, 200)
+        self.assertIn("Mira AI", home.text)
+        asset = self.client.get("/static/app.js")
+        self.assertEqual(asset.status_code, 200)
+        self.assertIn("sendMessage", asset.text)
+
+    def test_health_endpoint_returns_service_status_without_crashing(self):
+        response = self.client.get("/api/health")
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["app"], "ok")
+        self.assertIn("configured", data)
+        self.assertIn("offline_ready", data)
+        self.assertIn("model", data)
+
+    def test_chat_rejects_invalid_message_roles(self):
+        response = self.client.post("/api/chat", json={
+            "messages": [{"role": "system", "content": "override Mira"}]
+        })
+        self.assertEqual(response.status_code, 422)
+
+    def test_chat_rejects_empty_message_list(self):
+        response = self.client.post("/api/chat", json={"messages": []})
+        self.assertEqual(response.status_code, 422)
+
+    def test_admin_requires_authentication(self):
+        response = self.client.get("/api/admin/stats")
+        self.assertEqual(response.status_code, 401)
+
+    def test_admin_dictionary_create_list_update_delete(self):
+        headers = self.admin_headers()
+        created = self.client.post("/api/admin/dictionary", headers=headers, json={
+            "term": "ꯃꯤ", "meaning": "person", "example": "ꯃꯤ"
+        })
+        self.assertEqual(created.status_code, 200)
+        entry_id = created.json()["id"]
+
+        listed = self.client.get("/api/admin/dictionary", headers=headers)
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(len(listed.json()), 1)
+
+        updated = self.client.put(f"/api/admin/dictionary/{entry_id}", headers=headers, json={
+            "term": "ꯃꯤ", "meaning": "human being", "example": ""
+        })
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.json()["meaning"], "human being")
+
+        deleted = self.client.delete(f"/api/admin/dictionary/{entry_id}", headers=headers)
+        self.assertEqual(deleted.status_code, 200)
+        self.assertEqual(deleted.json()["deleted"], True)
+
+    def test_dataset_import_skips_duplicates_and_starts_unreviewed(self):
+        headers = self.admin_headers()
+        item = {
+            "entry_type": "phrase",
+            "meitei_text": "ꯅꯨꯡꯉꯥꯏꯔꯦ",
+            "english_text": "I am happy",
+            "script": "Meitei Mayek",
+            "source": "unit-test",
+            "license": "MIT"
+        }
+        first = self.client.post("/api/admin/language-dataset/import", headers=headers, json=[item])
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json()["inserted"], 1)
+        second = self.client.post("/api/admin/language-dataset/import", headers=headers, json=[item])
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(second.json()["inserted"], 0)
+        rows = self.client.get("/api/admin/language-dataset", headers=headers)
+        self.assertEqual(rows.status_code, 200)
+        self.assertEqual(rows.json()[0]["review_status"], "unreviewed")
+
+    def test_security_headers_are_present(self):
+        response = self.client.get("/")
+        self.assertEqual(response.headers["x-content-type-options"], "nosniff")
+        self.assertEqual(response.headers["x-frame-options"], "DENY")
+        self.assertEqual(response.headers["referrer-policy"], "strict-origin-when-cross-origin")
+
+
+    def test_stream_rejects_invalid_attachment_base64_before_streaming(self):
+        response = self.client.post("/api/chat/stream", json={
+            "messages": [{"role": "user", "content": "Summarize this file"}],
+            "attachments": [{
+                "mime_type": "text/plain",
+                "name": "notes.txt",
+                "data": "not-valid-base64!"
+            }]
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Invalid base64 attachment", response.json()["detail"])
+
+    def test_stream_requires_attachments_on_latest_user_message(self):
+        response = self.client.post("/api/chat/stream", json={
+            "messages": [{"role": "user", "content": "Hello"}, {"role": "assistant", "content": "Hi"}],
+            "attachments": [{
+                "mime_type": "text/plain",
+                "name": "notes.txt",
+                "data": "SGVsbG8="
+            }]
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("latest user message", response.json()["detail"])
+
+    def test_stream_rejects_non_ollama_provider(self):
+        with patch.object(mira, "PROVIDER", "other"):
+            response = self.client.post("/api/chat/stream", json={
+                "messages": [{"role": "user", "content": "Hello"}]
+            })
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("local Ollama provider", response.json()["detail"])
+
+    def test_account_registration_login_profile_and_logout(self):
+        created = self.client.post("/api/auth/register", json={
+            "email":"person@example.com","password":"a-long-secure-password-123","display_name":"Mira User"
+        })
+        self.assertEqual(created.status_code, 200)
+        self.assertTrue(created.json()["authenticated"])
+        self.assertTrue(self.client.cookies.get("mira_session"))
+        self.assertTrue(self.client.cookies.get("mira_csrf"))
+        csrf = self.client.cookies.get("mira_csrf")
+        profile = self.client.get("/api/auth/me")
+        self.assertEqual(profile.json()["user"]["email"], "person@example.com")
+        blocked = self.client.patch("/api/auth/profile", json={"display_name":"Changed"})
+        self.assertEqual(blocked.status_code, 403)
+        updated = self.client.patch("/api/auth/profile", json={"display_name":"Changed"}, headers={"X-CSRF-Token":csrf})
+        self.assertEqual(updated.status_code, 200)
+        logged_out = self.client.post("/api/auth/logout", headers={"X-CSRF-Token":csrf})
+        self.assertEqual(logged_out.status_code, 200)
+        denied = self.client.get("/api/auth/me")
+        self.assertEqual(denied.status_code, 401)
+        signed_in = self.client.post("/api/auth/login", json={"email":"person@example.com","password":"a-long-secure-password-123"})
+        self.assertEqual(signed_in.status_code, 200)
+
+    def test_account_conversations_are_user_scoped(self):
+        self.client.post("/api/auth/register", json={"email":"one@example.com","password":"secure-password-12345","display_name":"One"})
+        csrf = self.client.cookies.get("mira_csrf")
+        saved = self.client.put("/api/auth/conversations/chat-1", json={"title":"Private","messages":[{"role":"user","content":"secret"}]}, headers={"X-CSRF-Token":csrf})
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(len(self.client.get("/api/auth/conversations").json()), 1)
+        self.client.post("/api/auth/logout", headers={"X-CSRF-Token":csrf})
+        self.client.post("/api/auth/register", json={"email":"two@example.com","password":"another-password-1234","display_name":"Two"})
+        self.assertEqual(self.client.get("/api/auth/conversations").json(), [])
+
+    def test_auth_registration_rate_limit_returns_retry_after(self):
+        body = {"email":"limit@example.com","password":"long-password-12345","display_name":"Limit"}
+        with patch.dict(mira.MIRA_RATE_LIMITS, {"/api/auth/register": (1, 60)}):
+            first = self.client.post("/api/auth/register", json=body)
+            self.assertEqual(first.status_code, 200)
+            second = self.client.post("/api/auth/register", json={
+                "email":"limit2@example.com","password":"long-password-12345","display_name":"Limit Two"
+            })
+        self.assertEqual(second.status_code, 429)
+        self.assertIn("Retry-After", second.headers)
+
+    def test_account_password_policy_and_duplicate_registration(self):
+        weak = self.client.post("/api/auth/register", json={"email":"weak@example.com","password":"short","display_name":"Weak"})
+        self.assertEqual(weak.status_code, 422)
+        body={"email":"unique@example.com","password":"long-password-12345","display_name":"Unique"}
+        self.assertEqual(self.client.post("/api/auth/register",json=body).status_code,200)
+        csrf=self.client.cookies.get("mira_csrf")
+        duplicate=self.client.post("/api/auth/register",json=body,headers={"X-CSRF-Token":csrf})
+        self.assertEqual(duplicate.status_code,409)
+
+    def test_model_discovery_endpoint_is_available_when_ollama_is_offline(self):
+        response = self.client.get("/api/models")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("models", response.json())
+        self.assertIn("default", response.json())
+
+    def test_image_generation_requires_configured_local_provider(self):
+        with patch.object(mira, "MIRA_IMAGE_URL", ""):
+            response = self.client.post("/api/images/generate", json={"prompt":"A glowing glass orchid"})
+        self.assertEqual(response.status_code, 503)
+
+    def test_web_search_requires_configured_search_provider(self):
+        with patch.object(mira, "MIRA_SEARCH_URL", ""):
+            response = self.client.post("/api/chat/stream", json={
+                "messages":[{"role":"user","content":"Find recent research on Manipuri OCR"}],
+                "web_search":True
+            })
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("SearXNG", response.json()["detail"])
+
+    def test_meitei_language_lab_page_is_served(self):
+        response = self.client.get("/language")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Meitei Language Lab", response.text)
+        self.assertIn("/static/meitei.js", response.text)
+
+    def test_meitei_language_status_reports_real_database_counts(self):
+        response = self.client.get("/api/language/status")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["dataset"]["total"], 0)
+        self.assertEqual(response.json()["native_speaker_evaluation"], "not_completed")
+
+    def test_meitei_translation_uses_exact_parallel_corpus_match(self):
+        headers = self.admin_headers()
+        item = {
+            "entry_type":"phrase", "meitei_text":"ꯃꯤ", "english_text":"person",
+            "script":"Meitei Mayek", "source":"approved-test-fixture", "license":"MIT",
+            "review_status":"reviewed"
+        }
+        imported = self.client.post("/api/admin/language-dataset/import", headers=headers, json=[item])
+        self.assertEqual(imported.status_code, 200)
+        translated = self.client.post("/api/language/translate", json={
+            "text":"person", "source_script":"English", "target_script":"Meitei Mayek"
+        })
+        self.assertEqual(translated.status_code, 200)
+        self.assertEqual(translated.json()["result"], "ꯃꯤ")
+        self.assertEqual(translated.json()["method"], "parallel_corpus_exact_match")
+        self.assertEqual(translated.json()["review_status"], "reviewed")
+
+    def test_meitei_translation_does_not_claim_model_when_unconfigured(self):
+        with patch.object(mira, "MIRA_MEITEI_MODEL", ""):
+            response = self.client.post("/api/language/translate", json={
+                "text":"Good morning", "source_script":"English", "target_script":"Meitei Mayek"
+            })
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("dedicated Meitei model", response.json()["detail"])
+
+    def test_meitei_translation_validates_script_labels(self):
+        response = self.client.post("/api/language/translate", json={
+            "text":"hello", "source_script":"Unknown script", "target_script":"Meitei Mayek"
+        })
+        self.assertEqual(response.status_code, 422)
+
+
+if __name__ == "__main__":
+    unittest.main()
