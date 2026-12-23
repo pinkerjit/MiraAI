@@ -1,0 +1,6 @@
+# Optional local OCR runtime for MWirelabs/ne-ocr (CC BY 4.0 model).
+# PyTorch/docTR are large; install only when enabling MIRA_OCR_PROVIDER=ne-ocr.
+python-doctr[torch]>=0.10.0
+huggingface_hub>=0.24.0
+Pillow>=10.0.0
+numpy>=1.26.0
