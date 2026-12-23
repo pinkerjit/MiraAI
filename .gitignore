@@ -8,3 +8,4 @@ data/
 models/
 *.db
 *.sqlite
+mira-local-root.crt
