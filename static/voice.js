@@ -24,7 +24,7 @@
   stop.id = "miraStopVoice"; stop.textContent = "Stop voice"; stop.hidden = true;
   composer.append(mic, voiceSelect, speed, stop, hint);
 
-  let recorder = null, chunks = [], stream = null, activeAudio = null, activeUrl = null;
+  let recorder = null, chunks = [], stream = null, activeAudio = null, activeUrl = null, activeButton = null;
   let activeUtterance = null, activeController = null;
   const setHint = (value) => { hint.textContent = value; };
   const releaseAudio = () => {
@@ -32,6 +32,7 @@
     if (activeUrl) { URL.revokeObjectURL(activeUrl); activeUrl = null; }
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     activeUtterance = null;
+    if (activeButton) { activeButton.disabled = false; activeButton.textContent = "🔊 Listen"; activeButton = null; }
     if (activeController) { activeController.abort(); activeController = null; }
     stop.hidden = true;
   };
@@ -101,6 +102,7 @@
     const text = button.dataset.text || "";
     if (!text) return;
     releaseAudio();
+    activeButton = button;
     button.disabled = true; button.textContent = "…";
     if (voiceSelect.value === "system") {
       try { speakWithDevice(text, button); }
