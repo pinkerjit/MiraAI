@@ -110,3 +110,13 @@ Optional **web search with citations** uses a SearXNG instance with JSON search 
 Optional **image generation** uses a local AUTOMATIC1111-compatible Stable Diffusion API. Configure `MIRA_IMAGE_URL` to its base URL (for example, a local API endpoint) and enable its API. The Create image control sends the description to that service. No image-generation model or server is bundled by default.
 
 These integrations are opt-in and are not currently deployed or live-tested. Only models already pulled into the Ollama server appear in the selector. Conversation search is browser-local; it does not search another device or server account. Model selection does not install or download models automatically.
+
+## Meitei language API foundation
+
+- `GET /api/language/status` reports actual database counts and explicitly reports whether a dedicated model, OCR provider and native-speaker evaluation are available.
+- `POST /api/language/translate` first checks exact bilingual matches in the imported parallel corpus. If no match exists, it can use a locally installed, rights-checked Ollama model configured with `MIRA_MEITEI_MODEL`. Model outputs are labelled machine-generated and unreviewed. Without an exact match or configured model, the endpoint returns a clear 503 rather than inventing a translation.
+- The same endpoint accepts `task: "correct"` for model-assisted spelling/grammar suggestions. These are not validated corrections.
+
+The current MIT parallel dataset supports Meitei Mayek and English only. The separate MWirelabs monolingual corpus is Bengali-script Meitei under CC BY-SA 4.0 and contains no English parallel text, so it cannot by itself power Bengali-to-English translation. Romanized Manipuri needs its own reviewed parallel data. No verified script-conversion mapping, production Meitei OCR pipeline, trained dedicated model, or native-speaker benchmark is bundled yet. Do not describe those features as complete.
+
+The current 30,000 target is not a claim of 30,000 imported or reviewed records. The existing preparation script creates 20,000 phrase/sentence examples from the MIT parallel corpus (10,000 each); it does not create a 10,000-word lexicon. The separate Bengali-script corpus importer can import source sentences with CC BY-SA attribution, but it does not provide English translations. Check live `/api/language/status` after imports to see the real counts.
