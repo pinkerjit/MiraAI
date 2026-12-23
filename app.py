@@ -1,4 +1,4 @@
-import os, base64, sqlite3, hmac, tempfile, subprocess, shutil, asyncio, time, math, secrets, hashlib, io
+import os, base64, sqlite3, hmac, tempfile, subprocess, shutil, asyncio, time, math, secrets, hashlib, io, re, difflib
 from collections import defaultdict, deque
 from pathlib import Path
 from contextlib import contextmanager
@@ -61,6 +61,7 @@ MIRA_RATE_LIMITS = {
     "/api/language/ocr": (int(os.getenv("MIRA_OCR_LIMIT", "5")), 60),
     "/api/language/ocr/full-page": (int(os.getenv("MIRA_OCR_FULL_PAGE_LIMIT", "2")), 60),
     "/api/language/ocr/pdf": (int(os.getenv("MIRA_OCR_PDF_LIMIT", "1")), 60),
+    "/api/language/spellcheck": (int(os.getenv("MIRA_SPELLCHECK_LIMIT", "30")), 60),
     "/api/auth/register": (int(os.getenv("MIRA_AUTH_REGISTER_LIMIT", "5")), 60),
     "/api/auth/login": (int(os.getenv("MIRA_AUTH_LOGIN_LIMIT", "5")), 60),
     "/api/auth/password/forgot": (int(os.getenv("MIRA_AUTH_RECOVERY_LIMIT", "3")), 60),
@@ -449,6 +450,17 @@ class MeiteiLanguageRequest(BaseModel):
         allowed = {"auto", "English", "Meitei Mayek", "Bengali script", "Romanized Manipuri"}
         if value not in allowed:
             raise ValueError("Unsupported script label.")
+        return value
+
+class MeiteiSpellcheckRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
+    script: str = "Meitei Mayek"
+
+    @field_validator("script")
+    @classmethod
+    def valid_spellcheck_script(cls, value):
+        if value not in {"Meitei Mayek", "Bengali script", "Romanized Manipuri"}:
+            raise ValueError("Spellcheck supports Meitei Mayek, Bengali script and Romanized Manipuri.")
         return value
 
 class LanguageEntry(BaseModel):
@@ -1192,6 +1204,64 @@ async def meitei_language_status():
         "ocr": ("MWirelabs_NE_OCR_optional" if MIRA_OCR_PROVIDER == "ne-ocr" else ("configured_provider_unverified" if MIRA_OCR_URL else "not_configured")),
         "native_speaker_evaluation": "not_completed"
     }
+
+@app.post("/api/language/spellcheck")
+async def meitei_spellcheck(payload: MeiteiSpellcheckRequest):
+    """Suggest nearby approved dictionary words; never rewrites user text."""
+    tokens = list(re.finditer(r"[^\\W_]+", payload.text, flags=re.UNICODE))
+    if len(tokens) > 30:
+        raise HTTPException(400, "Spellcheck supports up to 30 words per request.")
+    if not tokens:
+        return {"script": payload.script, "lexicon_status": "empty_input", "results": [],
+                "warning": "No words were found in the supplied text."}
+
+    with db() as c:
+        rows = c.execute("""SELECT meitei_text, transliteration, english_text
+            FROM language_entries
+            WHERE entry_type='word' AND review_status='reviewed' AND script=?
+            ORDER BY id DESC LIMIT 5000""", (payload.script,)).fetchall()
+
+    if not rows:
+        return {"script": payload.script, "lexicon_status": "no_approved_words",
+                "results": [{"word": m.group(0), "start": m.start(), "end": m.end(),
+                             "known": None, "suggestions": []} for m in tokens],
+                "warning": "No approved words are available for this script yet. No corrections were guessed."}
+
+    field = "transliteration" if payload.script == "Romanized Manipuri" else "meitei_text"
+    entries = []
+    for row in rows:
+        word = (row[field] or "").strip()
+        if word:
+            entries.append((word, word.casefold(), row["english_text"]))
+    known = {normal for _, normal, _ in entries}
+    results = []
+    for match in tokens:
+        word = match.group(0)
+        normalized = word.casefold()
+        if normalized in known:
+            results.append({"word": word, "start": match.start(), "end": match.end(),
+                            "known": True, "suggestions": []})
+            continue
+        if len(normalized) < 3:
+            suggestions = []
+        else:
+            scored = []
+            for candidate, candidate_norm, meaning in entries:
+                if abs(len(candidate_norm) - len(normalized)) > 2:
+                    continue
+                score = difflib.SequenceMatcher(None, normalized, candidate_norm).ratio()
+                if score >= 0.72:
+                    scored.append((score, candidate, meaning))
+            scored.sort(key=lambda item: (-item[0], item[1]))
+            suggestions = [{"word": candidate, "meaning": meaning,
+                            "similarity": round(score, 3)}
+                           for score, candidate, meaning in scored[:3]]
+        results.append({"word": word, "start": match.start(), "end": match.end(),
+                        "known": False, "suggestions": suggestions})
+    return {"script": payload.script, "lexicon_status": "available",
+            "results": results,
+            "warning": "Suggestions are approximate matches from approved dictionary words, not verified spelling corrections. Review with a fluent Meitei speaker; Mira does not alter the original text."}
+
 
 @app.post("/api/language/translate")
 async def meitei_translate(payload: MeiteiLanguageRequest):
