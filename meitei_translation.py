@@ -1,0 +1,79 @@
+"""Conservative phrase-level retrieval for English-to-Meitei translation."""
+import re
+
+_WORD = re.compile(r"[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*")
+
+
+def _tokens(value):
+    return [match.group(0).casefold() for match in _WORD.finditer(value or "")]
+
+
+def translate_english_segments(text, entries, target_script):
+    """Compose longest reviewed phrase matches; preserve unmatched source text."""
+    if target_script not in {"Meitei Mayek", "Bengali script", "Romanized Manipuri"}:
+        return None
+    index = {}
+    for entry in entries:
+        target = (entry.get("transliteration") if target_script == "Romanized Manipuri"
+                  else entry.get("meitei_text"))
+        if not target or entry.get("review_status") != "reviewed":
+            continue
+        if target_script != "Romanized Manipuri" and entry.get("script") != target_script:
+            continue
+        words = tuple(_tokens(entry.get("english_text", "")))
+        if words:
+            index.setdefault(words, {
+                "target": target.strip(), "source_name": entry.get("source", ""),
+                "license": entry.get("license", ""), "entry_type": entry.get("entry_type", "")
+            })
+    matches = list(_WORD.finditer(text))
+    if not matches or not index:
+        return None
+    segments, output = [], []
+    cursor = position = matched_words = 0
+    while position < len(matches):
+        best = None
+        best_end = position
+        for end in range(len(matches), position, -1):
+            key = tuple(m.group(0).casefold() for m in matches[position:end])
+            if key in index:
+                best, best_end = index[key], end
+                break
+        start_char = matches[position].start()
+        if start_char > cursor:
+            gap = text[cursor:start_char]
+            output.append(gap)
+            if gap.strip():
+                segments.append({"source": gap, "result": gap, "translated": False})
+        if best:
+            end_char = matches[best_end - 1].end()
+            source_chunk = text[start_char:end_char]
+            output.append(best["target"])
+            segments.append({"source": source_chunk, "result": best["target"], "translated": True,
+                             "source_name": best["source_name"], "license": best["license"],
+                             "entry_type": best["entry_type"]})
+            matched_words += best_end - position
+            cursor, position = end_char, best_end
+        else:
+            end_char = matches[position].end()
+            source_chunk = text[start_char:end_char]
+            output.append(source_chunk)
+            segments.append({"source": source_chunk, "result": source_chunk, "translated": False})
+            cursor = end_char
+            position += 1
+    if cursor < len(text):
+        tail = text[cursor:]
+        output.append(tail)
+        if tail.strip():
+            segments.append({"source": tail, "result": tail, "translated": False})
+    matched_words = sum(len(_tokens(s["source"])) for s in segments if s["translated"])
+    if matched_words == 0:
+        return None
+    return {
+        "result": "".join(output), "segments": segments, "matched_words": matched_words,
+        "total_words": len(matches), "complete": matched_words == len(matches),
+        "method": "reviewed_parallel_corpus_phrase_segments",
+        "review_status": "reviewed_source_segments_with_untranslated_gaps",
+        "target_script": target_script,
+        "warning": "Partial corpus retrieval, not a general translation model. Unmatched text is preserved unchanged; review with a fluent Meitei speaker."
+    }

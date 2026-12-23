@@ -876,5 +876,43 @@ class MiraApiTests(unittest.TestCase):
         self.assertIn("Restore original OCR", page.text)
         self.assertIn("Send reviewed text to translator", page.text)
 
+    def test_meitei_translation_composes_reviewed_phrase_matches_and_marks_gaps(self):
+        headers = self.admin_headers()
+        imported = self.client.post("/api/admin/language-dataset/import", headers=headers, json=[
+            {"entry_type":"phrase","meitei_text":"ꯃꯤ","english_text":"good morning",
+             "transliteration":"good morning","script":"Meitei Mayek","source":"reviewed-fixture",
+             "license":"MIT","review_status":"reviewed"},
+            {"entry_type":"phrase","meitei_text":"ꯃꯤꯇꯩ","english_text":"friend",
+             "transliteration":"friend","script":"Meitei Mayek","source":"reviewed-fixture",
+             "license":"MIT","review_status":"reviewed"}
+        ])
+        self.assertEqual(imported.status_code, 200)
+        with patch.object(mira, "MIRA_MEITEI_MODEL", ""):
+            response = self.client.post("/api/language/translate", json={
+                "text":"good morning, dear friend!",
+                "source_script":"English","target_script":"Meitei Mayek"
+            })
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["method"], "reviewed_parallel_corpus_phrase_segments")
+        self.assertFalse(data["complete"])
+        self.assertEqual(data["matched_words"], 3)
+        self.assertEqual(data["total_words"], 4)
+        self.assertTrue(any(not part["translated"] for part in data["segments"]))
+        self.assertIn("dear", data["result"])
+
+    def test_meitei_translation_segment_fallback_ignores_unreviewed_rows(self):
+        headers = self.admin_headers()
+        self.client.post("/api/admin/language-dataset/import", headers=headers, json=[{
+            "entry_type":"phrase","meitei_text":"ꯃꯤ","english_text":"hello",
+            "transliteration":"hello","script":"Meitei Mayek","source":"unreviewed-fixture",
+            "license":"MIT","review_status":"unreviewed"
+        }])
+        with patch.object(mira, "MIRA_MEITEI_MODEL", ""):
+            response = self.client.post("/api/language/translate", json={
+                "text":"hello there","source_script":"English","target_script":"Meitei Mayek"
+            })
+        self.assertEqual(response.status_code, 503)
+
 if __name__ == "__main__":
     unittest.main()

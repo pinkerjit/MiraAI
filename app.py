@@ -13,6 +13,7 @@ from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from meitei_ocr_layout import group_word_boxes
+from meitei_translation import translate_english_segments
 
 load_dotenv()
 BASE_DIR = Path(__file__).resolve().parent
@@ -1350,6 +1351,17 @@ async def meitei_translate(payload: MeiteiLanguageRequest):
                         "license": best["license"], "target_script": target,
                         "matched_script": best["script"],
                         "warning": "Exact phrase match only; this is not a general translation engine."}
+
+            # Compose longer English input from reviewed phrases only.
+            if source == "English" and target in {"Meitei Mayek", "Bengali script", "Romanized Manipuri"}:
+                with db() as c:
+                    reviewed_rows = c.execute("""SELECT entry_type,meitei_text,english_text,
+                        transliteration,script,source,license,review_status
+                        FROM language_entries WHERE review_status='reviewed'
+                        ORDER BY id DESC LIMIT 10000""").fetchall()
+                segmented = translate_english_segments(text, [dict(row) for row in reviewed_rows], target)
+                if segmented:
+                    return segmented
 
     if not MIRA_MEITEI_MODEL:
         raise HTTPException(503, "No exact script-matched dataset entry was found and no dedicated Meitei model is configured. Set MIRA_MEITEI_MODEL to an installed, rights-checked Ollama model. No automatic script conversion is claimed.")
