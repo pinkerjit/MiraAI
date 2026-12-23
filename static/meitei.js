@@ -41,5 +41,27 @@
   }catch(e){$("convertResult").textContent=e.message;$("convertNotice").textContent="No guessed fallback was used.";}
   finally{$("convertRun").disabled=false;$("convertRun").textContent="Convert script";}
  });
+
+ $("ocrRun").addEventListener("click",async()=>{
+  const file=$("ocrImage").files?.[0];if(!file){$("ocrNotice").textContent="Choose an image first.";return;}
+  if(file.size>10*1024*1024){$("ocrNotice").textContent="Image exceeds the 10 MB limit.";return;}
+  const form=new FormData();form.append("file",file);form.append("script",$("ocrScript").value);
+  $("ocrRun").disabled=true;$("ocrRun").textContent="Extracting…";$("ocrNotice").textContent="Sending image to configured OCR service…";
+  try{
+   const response=await fetch("/api/language/ocr",{method:"POST",body:form});const data=await response.json();
+   if(!response.ok)throw new Error(data.detail||"OCR failed");
+   $("ocrResult").value=data.text;
+   $("ocrNotice").textContent=data.warning+(data.confidence!==null&&data.confidence!==undefined?" Confidence: "+data.confidence:"");
+  }catch(e){$("ocrNotice").textContent=e.message;}
+  finally{$("ocrRun").disabled=false;$("ocrRun").textContent="Extract text";}
+ });
+ $("ocrUse").addEventListener("click",()=>{
+  $("inputText").value=$("ocrResult").value;
+  $("source").value=$("ocrScript").value==="auto"?"auto":$("ocrScript").value;
+  $("task").value="translate";
+  $("inputText").focus();
+  $("method").textContent="OCR text copied into the translation workspace. Review it before translating.";
+  window.scrollTo({top:0,behavior:"smooth"});
+ });
  loadStatus();
 })();
