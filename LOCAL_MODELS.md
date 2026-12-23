@@ -27,12 +27,11 @@ Piper voice model downloads: https://huggingface.co/rhasspy/piper-voices
 
 1. Install Docker Desktop (Windows/macOS) or Docker Engine (Linux).
 2. Copy `.env.local.example` to `.env.local` and set a unique long admin password.
-3. Run `bash scripts/setup-local.sh` (Windows users can run the Docker commands in the script manually from PowerShell).
-4. Download a Piper voice pair: the selected `.onnx` file and its matching `.onnx.json`. Put both in `models/piper/`. The configured default filename is `en_US-lessac-medium.onnx`.
-5. Restart: `docker compose restart mira`.
-6. Open `http://localhost:8000`; admin is at `http://localhost:8000/admin`.
+3. Edit `MIRA_LOCAL_HOST` in `.env.local` to the computer's private Wi-Fi IP.
+4. Run `bash scripts/setup-local.sh`. It downloads the Ollama chat model, Whisper `small` weights and Piper English voice, then starts Mira and local HTTPS. (Windows users can run the Docker commands and download steps manually from PowerShell.)
+5. On the computer, open `http://localhost:8000`. On the iPhone, use the HTTPS setup below. Admin is at `/admin`.
 
-Whisper weights are downloaded on first transcription if they are not already cached. To prewarm them while online, run:
+The setup script pre-downloads the configured Whisper model. To change or prewarm a different model while online, run:
 ```bash
 docker compose exec mira python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8', download_root='/app/models/whisper')"
 ```
