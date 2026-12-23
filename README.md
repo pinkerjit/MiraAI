@@ -1,47 +1,39 @@
-# Mira AI Advanced — multilingual voice and chat assistant
+# Mira AI — ChatGPT-style text assistant + private Manipuri admin lab
 
-Mira AI Advanced is a mobile-first assistant for iPhone Safari and desktop browsers, designed for Google AI Studio handoff.
+Mira AI's public user interface is a clean, mobile-first, text-only chat experience inspired by familiar AI chat apps. Speech-to-text and text-to-speech controls are intentionally excluded from the user app.
 
-## Advanced features
-- Gemini-powered chat through a server-side FastAPI endpoint.
-- Mobile-first dark violet interface, with an optional light theme.
-- Browser voice input and spoken replies, voice on/off and stop-speaking controls.
-- Language preferences: English, Hindi, Meitei/Manipuri, Bengali, Assamese, Spanish, French, Japanese and Mandarin Chinese.
-- Local conversation history, new-chat and clear-history controls.
-- Export conversation history as a JSON file.
-- Personalization settings: warm, professional, concise or creative response style.
-- Optional user-controlled memory notes stored in browser local storage and sent with chat requests.
-- Optional Google Search grounding for current-information questions.
-- Image, PDF and TXT attachments for Gemini multimodal understanding (up to four files, 8 MB each).
-- Installable PWA shell for iPhone home screen.
+## Public user app
+- Gemini-powered text chat through a server-side API.
+- Responsive iPhone Safari interface and installable PWA.
+- Chat history stored locally in the browser.
+- Optional device-local memory notes, personality preferences and Google Search grounding.
+- Image, PDF and TXT attachments for Gemini understanding.
+- No user-facing microphone, speech-to-text, text-to-speech or voice conversation controls.
 
-## Run locally
+## Private administrator area
+Open `/admin` and sign in with server-configured credentials.
+- Manipuri / Meitei dictionary: add, search, edit and delete words, meanings, examples, dialect/script and notes.
+- Speech-to-text text collection: admin can enter and curate contributed transcripts, translations, source codes, consent status and review status.
+- Review workflow: pending, approved and rejected.
+- Export only approved records with explicit consent as JSON.
+- SQLite storage; configure a persistent disk path for hosted deployment.
+
+**Data protection:** only collect transcripts from people who knowingly consent to language dataset use. Remove names, phone numbers, addresses and other identifying details before approval. This panel accepts text transcripts; it does not record or transcribe audio. Do not upload raw voice recordings without a separately designed consent, retention and access process.
+
+The dictionary and text corpus are curated resources, not a trained TTS/STT model. Training a real Manipuri speech model requires properly licensed audio paired with accurate reviewed transcripts, a separate model pipeline, evaluation and appropriate compute. No TTS/STT features are exposed in the public user app.
+
+## Setup
 1. Install Python 3.10+.
-2. Install dependencies: `pip install -r requirements.txt`.
-3. Copy `.env.example` to `.env` and set `GEMINI_API_KEY`.
-4. Optional: set `GEMINI_MODEL=gemini-2.5-flash`.
-5. Run: `uvicorn app:app --reload --host 127.0.0.1 --port 8000`.
-6. Open `http://127.0.0.1:8000`.
+2. Install: `pip install -r requirements.txt`.
+3. Copy `.env.example` to `.env`.
+4. Set `GEMINI_API_KEY`, `MIRA_ADMIN_USERNAME`, and a long unique `MIRA_ADMIN_PASSWORD`.
+5. Run: `uvicorn app:app --host 127.0.0.1 --port 8000`.
+6. User chat: `http://127.0.0.1:8000/`; admin: `http://127.0.0.1:8000/admin`.
 
-Get an API key from https://aistudio.google.com/app/apikey. Never put the key in frontend JavaScript or commit a real `.env` file.
-
-## Use on iPhone 16
-Deploy behind HTTPS, open the URL in Safari, then use Share → Add to Home Screen. Allow microphone access. Speech recognition varies by browser; if unavailable, use iPhone keyboard dictation. Spoken replies use the voices installed on iOS.
-
-The AI request requires internet and a server-side Gemini key. Browser speech output is local, but the AI model is hosted; this is not a fully offline assistant.
+Never commit real credentials. Use HTTPS for any hosted deployment. Set `MIRA_DB_PATH` to a persistent disk location; ephemeral server storage can lose the dictionary and corpus on restart/redeploy. Back up the database securely.
 
 ## Google AI Studio handoff
-Read [AI_STUDIO_HANDOFF.md](AI_STUDIO_HANDOFF.md). Import this repository through Google AI Studio Build → Add files → Import from GitHub. AI Studio should convert the current FastAPI/static app to its supported full-stack runtime, preserve all features and verify the real API.
+See [AI_STUDIO_HANDOFF.md](AI_STUDIO_HANDOFF.md). The importer must adapt the FastAPI backend to its supported runtime while preserving server-side admin authentication, database persistence, and private admin routes. Keep admin APIs inaccessible without authentication. Do not put admin credentials in frontend source or client-side storage.
 
 ## Security before public launch
-- Keep `GEMINI_API_KEY` server-side only.
-- Add user authentication, rate limiting, request quotas and abuse protection.
-- Set upload size and MIME restrictions (already enforced in the starter backend).
-- Do not treat browser-local memory as secure storage for sensitive information.
-- Review Gemini API terms, data handling and costs before commercial use.
-
-## API
-- `GET /api/health`
-- `POST /api/chat`: messages, language, web_search, memory, personality and optional attachments.
-
-This is a starter project; test the converted AI Studio deployment before sharing it publicly.
+Add rate limits and quotas to chat, CSRF protections where applicable, secure session management for admin, audit logging, database backups, and production-grade secrets management. Use HTTPS. Basic auth in this starter is a development bridge; for production, use a proper admin session/login provider with secure cookies, CSRF protection, lockout/rate limiting and password rotation.
