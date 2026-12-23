@@ -7,7 +7,7 @@ async function login(){auth=btoa(unescape(encodeURIComponent($("adminUser").valu
 $("loginForm").addEventListener("submit",e=>{e.preventDefault();login()});
 $("logout").onclick=()=>{auth="";$("adminPass").value="";showLogin()};
 async function refresh(){const s=await api("/api/admin/stats");$("statWords").textContent=s.dictionary_entries;$("statCorpus").textContent=s.corpus_records;$("statApproved").textContent=s.approved_consented;$("statPending").textContent=s.pending_review;await loadWords();await loadRecords()}
-document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));["dictionary","corpus","export"].forEach(k=>$(k+"Panel").hidden=k!==b.dataset.tab)});
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));["dictionary","corpus","voice","export"].forEach(k=>$(k+"Panel").hidden=k!==b.dataset.tab)});
 function show(el,on){$(el).hidden=!on}
 $("newWord").onclick=()=>{ $("dictionaryForm").reset();$("wordId").value="";$("wordFormTitle").textContent="New dictionary entry";show("wordForm",true)};
 $("cancelWord").onclick=()=>show("wordForm",false);
