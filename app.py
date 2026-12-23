@@ -157,6 +157,11 @@ def db():
     finally:
         conn.close()
 
+class AdminLogin(BaseModel):
+    username: str = Field(min_length=1, max_length=120)
+    password: str = Field(min_length=1, max_length=256)
+
+
 def require_admin(request: Request):
     token = request.cookies.get("mira_admin_session", "")
     if not token:
@@ -177,11 +182,9 @@ def require_admin(request: Request):
 
 
 @app.post("/api/admin/login")
-async def admin_login(payload: dict, request: Request, response: Response):
-    username = payload.get("username", "")
-    password = payload.get("password", "")
-    if not isinstance(username, str) or not isinstance(password, str):
-        raise HTTPException(400, "Enter your admin username and password.")
+async def admin_login(payload: AdminLogin, request: Request, response: Response):
+    username = payload.username
+    password = payload.password
     if not ADMIN_USERNAME or not ADMIN_PASSWORD:
         raise HTTPException(503, "Set MIRA_ADMIN_USERNAME and MIRA_ADMIN_PASSWORD in .env.local.")
     ok_user = hmac.compare_digest(username.encode(), ADMIN_USERNAME.encode())
@@ -193,6 +196,7 @@ async def admin_login(payload: dict, request: Request, response: Response):
     now = datetime.now(timezone.utc)
     expires = (now + timedelta(hours=ADMIN_SESSION_HOURS)).isoformat()
     with db() as conn:
+        conn.execute("DELETE FROM admin_sessions WHERE expires_at<=?", (now.isoformat(),))
         conn.execute(
             "INSERT INTO admin_sessions(token_hash,username,created_at,expires_at) VALUES(?,?,?,?)",
             (hashlib.sha256(token.encode()).hexdigest(), ADMIN_USERNAME, now.isoformat(), expires),
