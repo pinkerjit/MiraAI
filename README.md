@@ -148,3 +148,10 @@ Mira uses an atomic Redis sliding-window limiter for chat, voice, account authen
 For the included Docker Compose stack, Redis runs privately on the Compose network with AOF persistence and no host port published. Mira is configured to require that Redis service. For a public deployment, set `MIRA_REDIS_URL` to a private Redis endpoint (prefer TLS and authentication when crossing hosts) and set `MIRA_RATE_LIMIT_REQUIRE_SHARED=true`. If Redis is configured but unavailable, limited endpoints return HTTP 503 rather than silently falling back to process-local limits. If shared mode is not required and Redis is not configured, local development uses the in-memory fallback.
 
 Tune per-minute limits with `MIRA_CHAT_LIMIT`, `MIRA_TRANSCRIBE_LIMIT`, `MIRA_SPEAK_LIMIT`, `MIRA_AUTH_REGISTER_LIMIT`, `MIRA_AUTH_LOGIN_LIMIT`, `MIRA_AUTH_RECOVERY_LIMIT`, `MIRA_ADMIN_LOGIN_LIMIT`, and `MIRA_ADMIN_API_LIMIT`. Redis is infrastructure for rate limiting only; it does not replace HTTPS, account security, or monitoring.
+
+
+## Admin authenticator-app two-factor authentication
+
+Admin login can require RFC 6238 TOTP codes from standard authenticator apps. Generate a unique Base32 secret on the server, store it only in the server environment as `MIRA_ADMIN_TOTP_SECRET`, and set `MIRA_ADMIN_TOTP_REQUIRED=true`. Configure the same secret manually in your authenticator app as a time-based six-digit code. Never commit the secret or share it in chat.
+
+When enabled, username and password alone cannot create an admin session. Accepted time-step counters are stored in SQLite and updated in a serialized transaction to prevent code replay, including concurrent attempts. Missing or malformed secrets fail closed. This milestone does not include self-service enrollment, QR provisioning, or recovery codes; keep a secure backup of the secret. With the setting false, existing admin login remains unchanged.
