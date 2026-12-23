@@ -67,7 +67,7 @@ class MiraApiTests(unittest.TestCase):
                 test_case.assertTrue(Path(path).is_file())
                 return {"text": "ꯃꯤꯇꯩ", "language": "mni"}
         fake_module = SimpleNamespace(Shruti=FakeShruti)
-        with patch.object(mira, "ASR_PROVIDER", "shruti"), patch.object(mira, "_shruti_asr", None), patch.dict(sys.modules, {"shruti_onnx": fake_module}):
+        with patch.object(mira, "ASR_PROVIDER", "faster-whisper"), patch.object(mira, "_shruti_asr", None), patch.dict(sys.modules, {"shruti_onnx": fake_module}):
             response = self.client.post("/api/voice/transcribe",
                 files={"file": ("sample.wav", b"fake-audio", "audio/wav")},
                 data={"language": "mni"})
@@ -76,13 +76,19 @@ class MiraApiTests(unittest.TestCase):
         self.assertEqual(response.json()["provider"], "shruti")
         self.assertEqual(response.json()["script"], "Meitei Mayek")
 
-    def test_meitei_transcription_refuses_unverified_whisper_path(self):
-        with patch.object(mira, "ASR_PROVIDER", "faster-whisper"):
+    def test_meitei_language_auto_routes_to_shruti(self):
+        class FakeShruti:
+            @classmethod
+            def load(cls, language):
+                return cls()
+            def transcribe(self, path, **kwargs):
+                return {"text": "ꯃꯤꯇꯩ", "language": "mni"}
+        with patch.object(mira, "ASR_PROVIDER", "faster-whisper"), patch.object(mira, "_shruti_asr", None), patch.dict(sys.modules, {"shruti_onnx": SimpleNamespace(Shruti=FakeShruti)}):
             response = self.client.post("/api/voice/transcribe",
                 files={"file": ("sample.wav", b"fake-audio", "audio/wav")},
                 data={"language": "mni"})
-        self.assertEqual(response.status_code, 503)
-        self.assertIn("MIRA_ASR_PROVIDER=shruti", response.json()["detail"])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["provider"], "shruti")
 
     def test_voice_script_has_hands_free_conversation_controls(self):
         response = self.client.get("/static/voice.js")
