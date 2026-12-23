@@ -1173,7 +1173,7 @@ async def meitei_ocr_pdf(file: UploadFile = File(...), script: str = Form("auto"
             **result,
             "script": script,
             "provider": "PDFium text-layer extraction + optional docTR DBNet/MWirelabs NE-OCR",
-            "warning": "Hybrid PDF extraction: pages with substantial selectable text use the embedded text layer; scanned pages use experimental OCR and require MIRA_OCR_PROVIDER=ne-ocr plus optional model dependencies. OCR reading order and Meitei recognition may be imperfect. Review all output with a fluent Meitei reader. The PDF is processed in memory and is not saved by Mira."
+            "warning": "Hybrid PDF extraction: pages with substantial selectable text use the embedded text layer; scanned pages use Experimental PDF OCR and require MIRA_OCR_PROVIDER=ne-ocr plus optional model dependencies. OCR reading order and Meitei recognition may be imperfect. Review all output with a fluent Meitei reader. The PDF is processed in memory and is not saved by Mira."
         }
     except HTTPException:
         raise
