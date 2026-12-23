@@ -17,6 +17,7 @@
   voiceSelect.setAttribute("aria-label", "Voice output");
   voiceSelect.add(new Option("Mira local Piper", "piper"));
   voiceSelect.add(new Option("Device voice", "system"));
+  voiceSelect.add(new Option("Indic Parler · Meitei", "parler"));
   const speed = document.createElement("select");
   speed.id = "miraVoiceSpeed"; speed.className = "voice-select";
   speed.setAttribute("aria-label", "Voice speed");
@@ -189,7 +190,7 @@
     try {
       const response = await fetch("/api/voice/speak", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }), signal: activeController.signal
+        body: JSON.stringify({ text, provider: voiceSelect.value === "parler" ? "parler" : "piper", language: $("language")?.value === "Manipuri" ? "mni" : "auto", speaker: "Laishram", speed: speed.value, pitch: pitch.value }), signal: activeController.signal
       });
       if (!response.ok) {
         const result = await response.json().catch(() => ({}));
@@ -197,14 +198,14 @@
       }
       activeUrl = URL.createObjectURL(await response.blob());
       activeAudio = new Audio(activeUrl);
-      activeAudio.playbackRate = Number(speed.value);
+      activeAudio.playbackRate = voiceSelect.value === "parler" ? 1 : Number(speed.value);
       activeAudio.onended = () => {
         releaseAudio(); button.disabled = false; button.textContent = "🔊 Listen";
         setHint("Voice finished."); if (conversationMode) setTimeout(startRecording, 350);
       };
       await activeAudio.play();
       button.disabled = false; button.textContent = "Playing…";
-      setHint("Playing local Piper voice.");
+      setHint(voiceSelect.value === "parler" ? "Playing local Indic Parler Meitei voice." : "Playing local Piper voice.");
     } catch (error) {
       releaseAudio(); button.disabled = false; button.textContent = "🔊 Listen";
       if (error.name !== "AbortError") setHint(error.message);
