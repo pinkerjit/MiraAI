@@ -57,13 +57,14 @@ class MiraApiTests(unittest.TestCase):
         self.assertEqual(response.text.count('selected === "Manipuri" ? "mni"'), 2)
 
     def test_shruti_meitei_transcription_provider(self):
+        test_case = self
         class FakeShruti:
             @classmethod
             def load(cls, language):
-                self.assertEqual(language, "mni")
+                test_case.assertEqual(language, "mni")
                 return cls()
             def transcribe(self, path, **kwargs):
-                self.assertTrue(Path(path).is_file())
+                test_case.assertTrue(Path(path).is_file())
                 return {"text": "ꯃꯤꯇꯩ", "language": "mni"}
         fake_module = SimpleNamespace(Shruti=FakeShruti)
         with patch.object(mira, "ASR_PROVIDER", "shruti"), patch.object(mira, "_shruti_asr", None), patch.dict(sys.modules, {"shruti_onnx": fake_module}):
