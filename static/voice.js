@@ -22,7 +22,7 @@
        const ext=type.includes("mp4")?"m4a":type.includes("wav")?"wav":"webm";
        const fd=new FormData();fd.append("file",blob,"mira-recording."+ext);
        const selected=$("language")?.value||"auto";
-       const lang=selected==="English"?"en":selected==="Hindi"?"hi":selected==="Manipuri"?"mni":"auto";
+       const lang=selected==="English"?"en":selected==="Hindi"?"hi":selected==="Manipuri"?"auto":"auto";
        fd.append("language",lang);
        try{
          const r=await fetch("/api/voice/transcribe",{method:"POST",body:fd});
