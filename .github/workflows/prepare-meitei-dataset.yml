@@ -1,0 +1,36 @@
+name: Prepare Meitei dataset
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Mira AI
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dataset tools
+        run: python -m pip install --upgrade pip datasets
+      - name: Prepare 10,000 phrases and 10,000 sentences
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "Missing HF_TOKEN repository secret. Add a Hugging Face read token in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          python scripts/prepare_meitei_datasets.py --skip-ukc --output-dir data/imported
+      - name: Upload prepared dataset files
+        uses: actions/upload-artifact@v4
+        with:
+          name: mira-meitei-translation-data
+          path: data/imported/*.json
+          if-no-files-found: error
+          retention-days: 14
