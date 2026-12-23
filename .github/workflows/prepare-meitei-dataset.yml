@@ -27,7 +27,8 @@ jobs:
             exit 1
           fi
           python scripts/prepare_meitei_datasets.py --output-dir data/imported
-      - name: Validate prepared translation data and create manifest\n        run: python scripts/validate_meitei_translation_data.py --input-dir data/imported\n      - name: Upload prepared dataset files
+      - name: Validate prepared translation data and create manifest
+        run: python scripts/validate_meitei_translation_data.py --input-dir data/imported
         uses: actions/upload-artifact@v4
         with:
           name: mira-meitei-translation-data
