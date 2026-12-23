@@ -355,6 +355,8 @@ async def admin_audit(user: str = Depends(require_admin)):
 async def admin_backup(user: str = Depends(require_admin)):
     # SQLite's backup API produces a consistent snapshot even while the app is running.
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with db() as conn:
+        pass  # Ensure the schema exists before taking the first snapshot.
     fd, backup_path = tempfile.mkstemp(prefix="mira-backup-", suffix=".sqlite3")
     os.close(fd)
     try:
