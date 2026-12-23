@@ -19,7 +19,7 @@
       <a class="brand" href="/" aria-label="Mira AI home"><span class="brand-mark">✦</span><span>Mira AI</span></a>
       <button id="newChat" class="new-chat"><span>＋</span> New chat</button>
       <div class="sidebar-caption">YOUR CONVERSATIONS</div>
-      <div id="conversationList" class="conversation-list" aria-label="Saved conversations"></div>
+      <input id="conversationSearch" class="conversation-search" type="search" placeholder="Search conversations…" aria-label="Search previous conversations"><div id="conversationList" class="conversation-list" aria-label="Saved conversations"></div>
       <p id="conversationEmpty" class="sidebar-copy" hidden>No saved conversations yet.</p>
       <div class="sidebar-bottom">
         <div class="connection"><span class="status-dot" id="statusDot"></span><span id="statusText">Connecting…</span></div>
@@ -30,7 +30,7 @@
       <header class="topbar">
         <button id="mobileNew" class="icon-button mobile-new" aria-label="Start a new chat">＋</button>
         <div class="topbar-title"><span class="mobile-brand-mark">✦</span><span>Mira</span><span class="model-pill">Local AI</span></div>
-        <div class="topbar-controls"><a class="icon-button" href="/account" aria-label="Account" title="Account">◉ Account</a>
+        <div class="topbar-controls"><label class="language-control"><span>Model</span><select id="modelSelect" aria-label="AI model"><option value="">Loading models…</option></select></label><label class="language-control"><span>Mode</span><select id="assistantMode" aria-label="Assistant mode"><option value="balanced">Balanced</option><option value="coding">Coding</option><option value="reasoning">Reasoning</option><option value="planning">Task planning</option></select></label><a class="icon-button" href="/account" aria-label="Account" title="Account">◉ Account</a>
           <label class="language-control"><span>Language</span>
             <select id="language" aria-label="Response language">
               <option value="auto">Auto</option><option value="English">English</option><option value="Hindi">हिन्दी</option>
@@ -57,7 +57,7 @@
       <footer class="composer-area">
         <div class="composer">
           <textarea id="prompt" rows="1" placeholder="Message Mira…" aria-label="Message Mira"></textarea>
-          <div class="composer-bottom"><div class="composer-left"></div><div class="composer-right"><button id="sendBtn" class="send-button" aria-label="Send message" title="Send message">↑</button></div></div>
+          <div class="composer-bottom"><div class="composer-left"></div><div class="composer-right"><button id="stopBtn" class="stop-button" type="button" hidden>Stop</button><button id="sendBtn" class="send-button" aria-label="Send message" title="Send message">↑</button></div></div>
         </div>
         <p class="disclaimer">Mira can make mistakes. Check important information.</p>
       </footer>
