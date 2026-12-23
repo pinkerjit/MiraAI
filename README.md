@@ -188,3 +188,10 @@ The system does **not** convert between scripts by guessing. English-to-Bengali 
 ## Experimental Meitei script converter
 
 The Language Lab includes a partial character-mapping converter between Meitei Mayek and Bengali script. It deliberately preserves unsupported characters and reports them instead of silently dropping them. This first mapping is a development scaffold, not a complete linguistic transliteration system: vowel signs, final consonants, tone marks, conjuncts and context-sensitive spellings still require verified rules and native-speaker review. Do not use its output as publication-ready text.
+
+
+## Meitei OCR image extraction
+
+The Language Lab provides an image OCR interface and a backend proxy for a configured local OCR service. Set `MIRA_OCR_URL` to the service's full recognition endpoint. The service must accept multipart `file` and `script` fields and return JSON containing a non-empty `text` string; optional `confidence` and `script` fields are displayed when supplied. The default request timeout is 90 seconds and the upload limit is 10 MB.
+
+Supported image MIME types are JPEG, PNG, WEBP, TIFF and BMP. PDF/document OCR is not enabled in this first version. Mira validates the upload, sends it to the configured service and does not save the image or extracted text. The service itself may have its own logging/retention, so configure it as a trusted local service. OCR availability is not the same as verified Meitei Mayek accuracy; fluent-speaker review remains required.
