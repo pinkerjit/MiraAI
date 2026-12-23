@@ -9,3 +9,6 @@ models/
 *.db
 *.sqlite
 mira-local-root.crt
+
+# Locally prepared third-party language datasets (keep out of Git)
+data/imported/
