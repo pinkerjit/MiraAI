@@ -365,6 +365,10 @@ async def admin_backup(user: str = Depends(require_admin)):
         finally:
             destination.close()
             source.close()
+        with db() as conn:
+            conn.execute("INSERT INTO admin_audit(actor,action,target,source_ip) VALUES(?,?,?,?)",
+                         (user, "BACKUP", "database", "admin"))
+            conn.commit()
         return FileResponse(
             backup_path,
             media_type="application/vnd.sqlite3",
@@ -379,6 +383,9 @@ async def admin_backup(user: str = Depends(require_admin)):
 async def export_corpus(user:str=Depends(require_admin)):
     with db() as c:
         rows=c.execute("SELECT transcript,translation,source FROM corpus WHERE status='approved' AND consent=1 ORDER BY id").fetchall()
+        c.execute("INSERT INTO admin_audit(actor,action,target,source_ip) VALUES(?,?,?,?)",
+                  (user, "EXPORT", "consented-training-data", "admin"))
+        c.commit()
     return JSONResponse([dict(r) for r in rows],headers={"Content-Disposition":"attachment; filename=mira-manipuri-consented-training.json"})
 
 app.mount("/static",StaticFiles(directory=str(BASE_DIR/"static")),name="static")
