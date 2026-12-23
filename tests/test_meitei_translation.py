@@ -97,6 +97,42 @@ class MeiteiTranslationBoundaryTests(unittest.TestCase):
         self.assertEqual(result["ambiguous_phrases"], 0)
         self.assertEqual(result["coverage_percent"], 100.0)
 
+    def test_longer_ambiguous_phrase_blocks_shorter_valid_match(self):
+        entries = self.entries + [
+            {
+                **self.entries[0],
+                "english_text": "good",
+                "meitei_text": "ꯑꯌꯨꯛ",
+            },
+            {
+                **self.entries[0],
+                "english_text": "good morning",
+                "meitei_text": "ꯃꯤ",
+                "source": "conflicting long phrase source",
+            },
+        ]
+        result = translate_english_segments(
+            "good morning", entries, "Meitei Mayek"
+        )
+        self.assertEqual(result["result"], "good morning")
+        self.assertEqual(result["ambiguous_phrases"], 1)
+        self.assertEqual(result["matched_words"], 0)
+        self.assertEqual(result["coverage_percent"], 0.0)
+        self.assertTrue(result["segments"][0]["ambiguous"])
+
+    def test_longest_unambiguous_phrase_wins_over_shorter_phrase(self):
+        entries = self.entries + [{
+            **self.entries[0],
+            "english_text": "good",
+            "meitei_text": "ꯑꯌꯨꯛ",
+        }]
+        result = translate_english_segments(
+            "good morning", entries, "Meitei Mayek"
+        )
+        self.assertEqual(result["result"], "ꯈꯨꯔꯨꯝꯖꯔꯤ")
+        self.assertEqual(result["matched_phrases"], 1)
+        self.assertEqual(result["matched_words"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

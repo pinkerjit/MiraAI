@@ -47,10 +47,11 @@ def translate_english_segments(text, entries, target_script):
     while position < len(matches):
         best = None
         best_end = position
+        ambiguous_end = position
         for end in range(len(matches), position, -1):
             key = tuple(m.group(0).casefold() for m in matches[position:end])
             if key in ambiguous_keys and _phrase_boundary_is_clean(matches, position, end, text):
-                ambiguous_matches += 1
+                ambiguous_end = end
                 break
         for end in range(len(matches), position, -1):
             key = tuple(m.group(0).casefold() for m in matches[position:end])
@@ -60,6 +61,11 @@ def translate_english_segments(text, entries, target_script):
                 continue
             best, best_end = index[key], end
             break
+        # A longer ambiguous phrase takes precedence over any shorter match.
+        if ambiguous_end > best_end:
+            best = None
+            best_end = ambiguous_end
+            ambiguous_matches += 1
         start_char = matches[position].start()
         if start_char > cursor:
             gap = text[cursor:start_char]
@@ -76,6 +82,13 @@ def translate_english_segments(text, entries, target_script):
             matched_words += best_end - position
             matched_phrases += 1
             cursor, position = end_char, best_end
+        elif ambiguous_end > position:
+            end_char = matches[ambiguous_end - 1].end()
+            source_chunk = text[start_char:end_char]
+            output.append(source_chunk)
+            segments.append({"source": source_chunk, "result": source_chunk, "translated": False,
+                             "ambiguous": True})
+            cursor, position = end_char, ambiguous_end
         else:
             end_char = matches[position].end()
             source_chunk = text[start_char:end_char]
