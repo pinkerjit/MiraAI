@@ -5,7 +5,7 @@ from contextlib import contextmanager
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Form
+from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Form, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
@@ -78,6 +78,18 @@ async def security_and_rate_limit(request, call_next):
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=()"
     response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    actor = getattr(request.state, "admin_user", None)
+    if actor and request.method in {"POST", "PUT", "PATCH", "DELETE"} and path.startswith("/api/admin/") and response.status_code < 400:
+        try:
+            peer = request.client.host if request.client else "unknown"
+            with db() as conn:
+                conn.execute("INSERT INTO admin_audit(actor,action,target,source_ip) VALUES(?,?,?,?)",
+                             (actor, request.method, path[:240], peer[:80]))
+                conn.commit()
+        except Exception:
+            # Never break the admin operation because an audit write failed;
+            # surface this through monitoring in a hardened deployment.
+            pass
     return response
 
 @contextmanager
@@ -95,18 +107,23 @@ def db():
             source TEXT DEFAULT 'admin-import', consent INTEGER NOT NULL DEFAULT 0,
             status TEXT NOT NULL DEFAULT 'pending', notes TEXT DEFAULT '',
             created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS admin_audit (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT NOT NULL,
+            action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '',
+            source_ip TEXT NOT NULL DEFAULT '', created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
         conn.commit()
         yield conn
     finally:
         conn.close()
 
-def require_admin(credentials: HTTPBasicCredentials = Depends(security)):
+def require_admin(request: Request, credentials: HTTPBasicCredentials = Depends(security)):
     if not ADMIN_USERNAME or not ADMIN_PASSWORD:
         raise HTTPException(503, "Set MIRA_ADMIN_USERNAME and MIRA_ADMIN_PASSWORD in .env.local.")
     ok_user = hmac.compare_digest(credentials.username.encode(), ADMIN_USERNAME.encode())
     ok_pass = hmac.compare_digest(credentials.password.encode(), ADMIN_PASSWORD.encode())
     if not (ok_user and ok_pass):
         raise HTTPException(401, "Invalid admin credentials", headers={"WWW-Authenticate": "Basic"})
+    request.state.admin_user = credentials.username
     return credentials.username
 
 class Message(BaseModel):
@@ -327,6 +344,37 @@ async def delete_corpus(record_id:int,user:str=Depends(require_admin)):
         cur=c.execute("DELETE FROM corpus WHERE id=?",(record_id,)); c.commit()
         if not cur.rowcount: raise HTTPException(404,"Training record not found.")
     return {"deleted":True}
+
+@app.get("/api/admin/audit")
+async def admin_audit(user: str = Depends(require_admin)):
+    with db() as c:
+        rows = c.execute("SELECT id,actor,action,target,source_ip,created_at FROM admin_audit ORDER BY id DESC LIMIT 200").fetchall()
+    return [dict(row) for row in rows]
+
+@app.get("/api/admin/backup")
+async def admin_backup(user: str = Depends(require_admin)):
+    # SQLite's backup API produces a consistent snapshot even while the app is running.
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    fd, backup_path = tempfile.mkstemp(prefix="mira-backup-", suffix=".sqlite3")
+    os.close(fd)
+    try:
+        source = sqlite3.connect(DB_PATH)
+        destination = sqlite3.connect(backup_path)
+        try:
+            source.backup(destination)
+        finally:
+            destination.close()
+            source.close()
+        return FileResponse(
+            backup_path,
+            media_type="application/vnd.sqlite3",
+            filename="mira-database-backup.sqlite3",
+            background=BackgroundTask(lambda: Path(backup_path).unlink(missing_ok=True)),
+        )
+    except Exception:
+        Path(backup_path).unlink(missing_ok=True)
+        raise HTTPException(500, "Could not create a database backup.")
+
 @app.get("/api/admin/export")
 async def export_corpus(user:str=Depends(require_admin)):
     with db() as c:
