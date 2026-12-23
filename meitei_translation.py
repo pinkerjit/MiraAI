@@ -8,8 +8,17 @@ def _tokens(value):
     return [match.group(0).casefold() for match in _WORD.finditer(value or "")]
 
 
+def _phrase_boundary_is_clean(matches, left_index, right_index, text):
+    """Only compose adjacent words separated by whitespace, never punctuation."""
+    for index in range(left_index, right_index - 1):
+        between = text[matches[index].end():matches[index + 1].start()]
+        if not between or not between.isspace():
+            return False
+    return True
+
+
 def translate_english_segments(text, entries, target_script):
-    """Compose longest reviewed phrase matches; preserve unmatched source text."""
+    """Compose longest reviewed phrase matches without swallowing punctuation."""
     if target_script not in {"Meitei Mayek", "Bengali script", "Romanized Manipuri"}:
         return None
     index = {}
@@ -36,9 +45,12 @@ def translate_english_segments(text, entries, target_script):
         best_end = position
         for end in range(len(matches), position, -1):
             key = tuple(m.group(0).casefold() for m in matches[position:end])
-            if key in index:
-                best, best_end = index[key], end
-                break
+            if key not in index:
+                continue
+            if not _phrase_boundary_is_clean(matches, position, end, text):
+                continue
+            best, best_end = index[key], end
+            break
         start_char = matches[position].start()
         if start_char > cursor:
             gap = text[cursor:start_char]
