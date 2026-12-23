@@ -23,12 +23,29 @@ The phrase/sentence split is a rough English word-count heuristic, not a linguis
 
 ## Other license-compatible source
 
-The [MWirelabs Meitei monolingual corpus](https://huggingface.co/datasets/MWirelabs/meitei-monolingual-corpus) contains 1,766,810 Bengali-script sentences under CC BY-SA 4.0. Commercial use is allowed subject to attribution and ShareAlike. A streaming importer is now included at `scripts/import_mwirelabs_corpus.py`. It sends small batches to the existing Mira admin API, marks every row unreviewed, and labels the script as Bengali. It does not download the entire corpus into a JSON file. Keep it separate from Meitei Mayek and Romanized data.\n\nRun from a machine/server that can reach Mira after installing `datasets`:\n\n```bash\nexport MIRA_URL="https://your-mira-host"\nexport MIRA_ADMIN_USERNAME="your-admin-user"\nexport MIRA_ADMIN_PASSWORD="your-admin-password"\npython scripts/import_mwirelabs_corpus.py --limit 1000\n# After checking the result, omit --limit to stream the full source split.\n```\n\nDo not put credentials in Git or chat. The full source is about 277 MB / 1.77 million rows, so importing can take time and should be run against a backed-up server. The importer is not run automatically by GitHub Actions and no live database has been populated by this code change.
+The [MWirelabs Meitei monolingual corpus](https://huggingface.co/datasets/MWirelabs/meitei-monolingual-corpus) contains 1,766,810 Bengali-script sentences under CC BY-SA 4.0. Commercial use is allowed subject to attribution and ShareAlike. A streaming importer is now included at `scripts/import_mwirelabs_corpus.py`. It sends small batches to the existing Mira admin API, marks every row unreviewed, and labels the script as Bengali. It does not download the entire corpus into a JSON file. Keep it separate from Meitei Mayek and Romanized data.
+
+Run from a machine/server that can reach Mira after installing `datasets`:
+
+```bash
+export MIRA_URL="https://your-mira-host"
+export MIRA_ADMIN_USERNAME="your-admin-user"
+export MIRA_ADMIN_PASSWORD="your-admin-password"
+python scripts/import_mwirelabs_corpus.py --limit 1000
+# After checking the result, omit --limit to stream the full source split.
+```
+
+Do not put credentials in Git or chat. The full source is about 277 MB / 1.77 million rows, so importing can take time and should be run against a backed-up server. The importer is not run automatically by GitHub Actions and no live database has been populated by this code change.
 
 ## Not imported
 
 The UKC lexicon, Waseda corpus and SpeeD-TB speech dataset are non-commercial licensed and excluded from commercial Mira builds. The Romanized MIT TTS dataset is held until audio/speaker consent provenance is clarified. See [MANIPURI_OPEN_SOURCE_RESOURCES.md](MANIPURI_OPEN_SOURCE_RESOURCES.md) for the full allowlist and exclusions.
 
-## Optional Meitei model and OCR components\n\n- [MWirelabs Meitei-RoBERTa](https://huggingface.co/MWirelabs/meitei-roberta) is a Bengali-script masked-language model, not a conversational chat model. Its weights are about 504 MB and the model card lists CC BY-SA 4.0. Evaluate separately before deployment; preserve attribution and ShareAlike obligations.\n- [MWirelabs NE-OCR](https://huggingface.co/MWirelabs/ne-ocr) lists CC BY 4.0 and supports Meitei Mayek among other scripts. It is a candidate OCR component only; integration and accuracy validation are not yet implemented.\n\n## Current limits
+## Optional Meitei model and OCR components
+
+- [MWirelabs Meitei-RoBERTa](https://huggingface.co/MWirelabs/meitei-roberta) is a Bengali-script masked-language model, not a conversational chat model. Its weights are about 504 MB and the model card lists CC BY-SA 4.0. Evaluate separately before deployment; preserve attribution and ShareAlike obligations.
+- [MWirelabs NE-OCR](https://huggingface.co/MWirelabs/ne-ocr) lists CC BY 4.0 and supports Meitei Mayek among other scripts. It is a candidate OCR component only; integration and accuracy validation are not yet implemented.
+
+## Current limits
 
 This workflow prepares JSON files only. It does not insert them into the running Mira database, train a language model, or provide verified Meitei speech recognition or synthesis.
