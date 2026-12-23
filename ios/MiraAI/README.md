@@ -1,6 +1,6 @@
 # Mira AI — native iPhone starter
 
-This folder contains the first SwiftUI client for the local Mira server.
+This folder contains Mira's starter native SwiftUI client. A matching native Android starter is maintained in [android/](../../android/).
 
 ## What it does
 
@@ -11,7 +11,7 @@ This folder contains the first SwiftUI client for the local Mira server.
 
 ## Important distinction
 
-This first iOS version is a **private-network client**, not yet a standalone offline model running inside the iPhone. The Ollama model still runs on your own computer. The iPhone and computer must be on the same trusted Wi-Fi network.
+This iOS version is an **API client**, not a standalone offline model running inside the iPhone. The Ollama model runs on the Mira host. The client can connect over a trusted private network or a properly secured HTTPS deployment; no public deployment is currently supplied.
 
 A later stage can add on-device inference and native speech recognition/speech output. Apple Foundation Models is an option on supported iPhones with Apple Intelligence and a compatible iOS release; it must be checked at runtime and cannot be assumed available on every device or language. See Apple's [Foundation Models documentation](https://developer.apple.com/documentation/foundationmodels).
 
@@ -30,5 +30,9 @@ A later stage can add on-device inference and native speech recognition/speech o
 
 - Text chat only; voice controls are not wired into this native screen yet.
 - No native local model bundled in the app yet.
-- The server must be running and reachable on your private Wi-Fi.
+- The Mira server must be running and reachable over HTTPS.
 - Do not expose the Ollama or FastAPI ports directly to the public internet.
+
+## Android counterpart
+
+The Android client is a separate Kotlin/Jetpack Compose project. See [Android setup](../../android/README.md). The two mobile clients do not yet share authenticated cloud conversation sync.
