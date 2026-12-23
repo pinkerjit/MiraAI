@@ -795,5 +795,16 @@ class MiraApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 422)
 
 
+    def test_meitei_ocr_review_workflow_is_available(self):
+        page = self.client.get("/language")
+        self.assertEqual(page.status_code, 200)
+        for control in ("ocrReset", "ocrCompare", "ocrDownload", "ocrReviewStatus"):
+            self.assertIn(control, page.text)
+        from pathlib import Path
+        script = (Path(mira.BASE_DIR) / "static" / "meitei.js").read_text(encoding="utf-8")
+        self.assertIn("ocrOriginalText", script)
+        self.assertIn("Restore original OCR", page.text)
+        self.assertIn("Send reviewed text to translator", page.text)
+
 if __name__ == "__main__":
     unittest.main()
