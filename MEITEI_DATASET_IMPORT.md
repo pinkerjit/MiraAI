@@ -25,7 +25,7 @@ The phrase/sentence split is a rough English word-count heuristic, not a linguis
 
 The [MWirelabs Meitei monolingual corpus](https://huggingface.co/datasets/MWirelabs/meitei-monolingual-corpus) contains 1,766,810 Bengali-script sentences under CC BY-SA 4.0. Commercial use is allowed subject to attribution and ShareAlike. A streaming importer is now included at `scripts/import_mwirelabs_corpus.py`. It sends small batches to the existing Mira admin API, marks every row unreviewed, and labels the script as Bengali. It does not download the entire corpus into a JSON file. Keep it separate from Meitei Mayek and Romanized data.
 
-Run from a machine/server that can reach Mira after installing `datasets`:
+Run from a machine/server that can reach Mira after installing `datasets`. The importer now signs in through `POST /api/admin/login`, keeps the HttpOnly admin session cookie, and sends the readable CSRF cookie as `X-CSRF-Token`. If admin TOTP is enabled, provide `MIRA_ADMIN_TOTP_CODE` (or `--totp-code`) for the login:
 
 ```bash
 export MIRA_URL="https://your-mira-host"
