@@ -68,6 +68,20 @@
   }catch(e){$("ocrNotice").textContent=e.message;}
   finally{$("ocrFullPage").disabled=false;$("ocrFullPage").textContent="Scan full page";}
  });
+ $("ocrPdf").addEventListener("click",async()=>{
+  const file=$("ocrImage").files?.[0];if(!file){$("ocrNotice").textContent="Choose a PDF first.";return;}
+  if(file.type!=="application/pdf"){ $("ocrNotice").textContent="Select a PDF document for this action.";return;}
+  if(file.size>10*1024*1024){$("ocrNotice").textContent="PDF exceeds the 10 MB limit.";return;}
+  const form=new FormData();form.append("file",file);form.append("script",$("ocrScript").value);
+  $("ocrPdf").disabled=true;$("ocrPdf").textContent="Scanning PDF…";$("ocrNotice").textContent="Rendering pages and recognising text. This may take several minutes.";
+  try{
+   const response=await fetch("/api/language/ocr/pdf",{method:"POST",body:form});const data=await response.json();
+   if(!response.ok)throw new Error(data.detail||"PDF OCR failed");
+   $("ocrResult").value=data.text;
+   $("ocrNotice").textContent=data.warning+" Pages: "+data.page_count+" · Detected regions: "+data.detected_words+" · Recognised words: "+data.recognised_words;
+  }catch(e){$("ocrNotice").textContent=e.message;}
+  finally{$("ocrPdf").disabled=false;$("ocrPdf").textContent="Scan PDF";}
+ });
  $("ocrUse").addEventListener("click",()=>{
   $("inputText").value=$("ocrResult").value;
   $("source").value=$("ocrScript").value==="auto"?"auto":$("ocrScript").value;
