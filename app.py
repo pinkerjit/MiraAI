@@ -871,7 +871,10 @@ def _ne_ocr_predict(raw: bytes) -> str:
         model.load_state_dict(torch.load(model_path, map_location="cpu", weights_only=True))
         model.eval()
         _ne_ocr_model = model
-    image = Image.open(io.BytesIO(raw)).convert("RGB")
+    with Image.open(io.BytesIO(raw)) as opened:
+        if opened.width * opened.height > 40000000:
+            raise ValueError("Image dimensions exceed the 40-megapixel safety limit.")
+        image = opened.convert("RGB")
     image.thumbnail((128, 32), Image.Resampling.LANCZOS)
     canvas = Image.new("RGB", (128, 32), "white")
     canvas.paste(image, ((128-image.width)//2, (32-image.height)//2))
