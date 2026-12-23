@@ -128,7 +128,7 @@
         if (!dataLine) return;
         const payload = JSON.parse(dataLine.slice(5).trim() || "{}");
         if (lines.some((line) => line === "event: error")) throw new Error(payload.detail || "Streaming response failed.");
-        if (payload.token) { answer += payload.token; output.textContent = answer; waiting.querySelector(".message-body").classList.remove("typing"); }
+        if (payload.token) { answer += payload.token; activeAnswer = answer; output.textContent = answer; waiting.querySelector(".message-body").classList.remove("typing"); }
         if (lines.some((line) => line === "event: done")) finished = true;
       };
       while (!finished) {
@@ -140,6 +140,7 @@
       }
       if (buffer.trim()) processEvent(buffer);
       if (!answer.trim()) throw new Error("The local model returned an empty response.");
+      activeAnswer = answer;
       waiting.remove(); c.messages.push({ role: "assistant", content: answer }); renderMessage("assistant", answer); persistActive();
     } catch (error) {
       if (error.name === "AbortError") {
@@ -147,7 +148,7 @@
         if (partial) { c.messages.push({ role: "assistant", content: partial }); renderMessage("assistant", partial); persistActive(); }
         toast("Generation stopped.");
       } else { waiting.remove(); const message = "Request failed: " + error.message; renderMessage("assistant", message); toast(error.message); }
-    } finally { activeController = null; setBusy(false); promptEl.focus(); }
+    } finally { activeController = null; activeAnswer = ''; setBusy(false); promptEl.focus(); }
   }
   $("sendBtn").addEventListener("click", () => sendMessage(promptEl.value));
   $("stopBtn").addEventListener("click", () => { if (activeController) activeController.abort(); });
