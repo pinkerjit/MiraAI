@@ -209,7 +209,10 @@ class MiraApiTests(unittest.TestCase):
         with patch.dict(mira.MIRA_RATE_LIMITS, {"/api/auth/login": (1, 60)}):
             first = self.client.post("/api/auth/login", json=body)
             self.assertEqual(first.status_code, 200)
-            second = self.client.post("/api/auth/login", json=body)
+            # A successful login sets a session cookie; subsequent auth mutations
+            # must carry the matching CSRF token so the rate limiter is reached.
+            csrf = self.client.cookies.get("mira_csrf")
+            second = self.client.post("/api/auth/login", json=body, headers={"X-CSRF-Token": csrf})
         self.assertEqual(second.status_code, 429)
         self.assertGreaterEqual(int(second.headers["Retry-After"]), 1)
 
