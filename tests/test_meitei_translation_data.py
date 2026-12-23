@@ -64,9 +64,15 @@ class MeiteiTranslationDataValidationTests(unittest.TestCase):
             validate_translation_files(self.root, expected_per_type=1)
 
     def test_rejects_duplicate_parallel_pair(self):
-        self.write_files(phrases=[self.row(), self.row()])
-        with self.assertRaisesRegex(TranslationDataValidationError, "expected 1 phrase rows"):
-            validate_translation_files(self.root, expected_per_type=1)
+        self.write_files(
+            phrases=[self.row(), self.row()],
+            sentences=[
+                self.row(entry_type="sentence", english_text="I am Meitei"),
+                self.row(entry_type="sentence", english_text="We are Meitei"),
+            ],
+        )
+        with self.assertRaisesRegex(TranslationDataValidationError, "duplicate parallel pair"):
+            validate_translation_files(self.root, expected_per_type=2)
 
     def test_rejects_wrong_entry_type(self):
         self.write_files(phrases=[self.row(entry_type="sentence")])
