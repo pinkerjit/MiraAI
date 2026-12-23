@@ -55,6 +55,19 @@
   }catch(e){$("ocrNotice").textContent=e.message;}
   finally{$("ocrRun").disabled=false;$("ocrRun").textContent="Extract text";}
  });
+ $("ocrFullPage").addEventListener("click",async()=>{
+  const file=$("ocrImage").files?.[0];if(!file){$("ocrNotice").textContent="Choose a page image first.";return;}
+  if(file.size>10*1024*1024){$("ocrNotice").textContent="Image exceeds the 10 MB limit.";return;}
+  const form=new FormData();form.append("file",file);form.append("script",$("ocrScript").value);
+  $("ocrFullPage").disabled=true;$("ocrFullPage").textContent="Scanning…";$("ocrNotice").textContent="Detecting text regions, then recognising each word. This can take several minutes on CPU.";
+  try{
+   const response=await fetch("/api/language/ocr/full-page",{method:"POST",body:form});const data=await response.json();
+   if(!response.ok)throw new Error(data.detail||"Full-page OCR failed");
+   $("ocrResult").value=data.text;
+   $("ocrNotice").textContent=data.warning+" Detected regions: "+data.detected_words+" · Recognised words: "+data.recognised_words+" · Lines: "+data.lines.length;
+  }catch(e){$("ocrNotice").textContent=e.message;}
+  finally{$("ocrFullPage").disabled=false;$("ocrFullPage").textContent="Scan full page";}
+ });
  $("ocrUse").addEventListener("click",()=>{
   $("inputText").value=$("ocrResult").value;
   $("source").value=$("ocrScript").value==="auto"?"auto":$("ocrScript").value;
