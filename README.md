@@ -67,5 +67,10 @@ Run Ollama separately and set `OLLAMA_BASE_URL` to its local address. For Docker
 - This is a local-first computer-hosted build, not yet a standalone iOS app with all models installed inside the iPhone.
 - Safari microphone access on a private LAN may require HTTPS / a trusted certificate. Text chat works without microphone permission.
 - The starter TTS voice is English. Manipuri voices and high-quality Meitei STT require language-specific models/datasets.
-- Basic HTTP authentication is a starter admin gate. Before exposing Mira beyond a trusted LAN, add HTTPS, stronger session-based auth, CSRF protection, rate limits, audit logs and security review.
+- API rate limits and baseline security headers are included. Limits are per-process and are not a substitute for a shared limiter in a multi-worker/public deployment. Basic HTTP authentication is still a starter admin gate. Before exposing Mira beyond a trusted LAN, add stronger session-based auth, CSRF protection, persistent audit logs, shared rate limiting, monitoring and a security review.
 - Do not import this local stack into a cloud-only builder if the goal is fully offline operation.
+
+
+## Product roadmap and funding
+
+See [ROADMAP.md](ROADMAP.md) for the planned security, subscriptions, sponsorship and community-funding work. Payments and subscriptions are **not enabled** in this local-first starter. Do not collect payment details until account security, privacy terms, tax/compliance requirements and a verified payment provider are in place.
