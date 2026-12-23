@@ -42,6 +42,9 @@ MIRA_RATE_LIMITS = {
     "/api/chat/stream": (int(os.getenv("MIRA_CHAT_LIMIT", "10")), 60),
     "/api/voice/transcribe": (int(os.getenv("MIRA_TRANSCRIBE_LIMIT", "5")), 60),
     "/api/voice/speak": (int(os.getenv("MIRA_SPEAK_LIMIT", "20")), 60),
+    "/api/auth/register": (int(os.getenv("MIRA_AUTH_REGISTER_LIMIT", "5")), 60),
+    "/api/auth/login": (int(os.getenv("MIRA_AUTH_LOGIN_LIMIT", "5")), 60),
+    "/api/auth/password/forgot": (int(os.getenv("MIRA_AUTH_RECOVERY_LIMIT", "3")), 60),
 }
 _rate_buckets = defaultdict(deque)
 _rate_lock = asyncio.Lock()
