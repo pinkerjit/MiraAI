@@ -30,6 +30,8 @@ Detailed setup, iPhone LAN access, offline preparation and language limitations:
 
 ## Manipuri / Meitei language lab
 
+See [MANIPURI_OPEN_SOURCE_RESOURCES.md](MANIPURI_OPEN_SOURCE_RESOURCES.md) for an evaluated catalogue of open-source Manipuri datasets, models, tokenizers, speech resources, OCR projects and WordNet work, including license cautions.
+
 The admin workspace includes:
 - Meitei / Manipuri dictionary CRUD.
 - Speech transcript collection, translations, source/contributor codes, explicit consent and review statuses.
