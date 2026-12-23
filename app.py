@@ -26,6 +26,13 @@ WHISPER_COMPUTE = os.getenv("MIRA_WHISPER_COMPUTE", "int8")
 WHISPER_ROOT = os.getenv("WHISPER_DOWNLOAD_ROOT", str(BASE_DIR / "models" / "whisper"))
 ASR_PROVIDER = os.getenv("MIRA_ASR_PROVIDER", "faster-whisper").strip().lower()
 PIPER_MODEL = os.getenv("MIRA_PIPER_MODEL", str(BASE_DIR / "models" / "piper" / "en_US-lessac-medium.onnx"))
+MIRA_TTS_PROVIDER = os.getenv("MIRA_TTS_PROVIDER", "piper").strip().lower()
+MIRA_PARLER_MODEL = os.getenv("MIRA_PARLER_MODEL", "ai4bharat/indic-parler-tts").strip()
+_parler_model = None
+_parler_tokenizer = None
+_parler_description_tokenizer = None
+_parler_device = None
+_parler_lock = asyncio.Lock()
 MIRA_SEARCH_URL = os.getenv("MIRA_SEARCH_URL", "").strip().rstrip("/")
 MIRA_IMAGE_URL = os.getenv("MIRA_IMAGE_URL", "").strip().rstrip("/")
 MIRA_MEITEI_MODEL = os.getenv("MIRA_MEITEI_MODEL", "").strip()
@@ -668,11 +675,66 @@ async def transcribe(file: UploadFile = File(...), language: str = Form("auto"))
             try: os.unlink(tmp_path)
             except OSError: pass
 
+def _generate_parler_audio(text: str, speaker: str, speed: str, pitch: str, output_path: str):
+    global _parler_model, _parler_tokenizer, _parler_description_tokenizer, _parler_device
+    try:
+        import torch
+        import soundfile as sf
+        from parler_tts import ParlerTTSForConditionalGeneration
+        from transformers import AutoTokenizer
+    except ImportError as exc:
+        raise RuntimeError("Indic Parler-TTS dependencies are missing. Install requirements-tts.txt.") from exc
+    if _parler_model is None:
+        _parler_device = "cuda:0" if torch.cuda.is_available() else "cpu"
+        _parler_model = ParlerTTSForConditionalGeneration.from_pretrained(MIRA_PARLER_MODEL).to(_parler_device)
+        _parler_tokenizer = AutoTokenizer.from_pretrained(MIRA_PARLER_MODEL)
+        _parler_description_tokenizer = AutoTokenizer.from_pretrained(_parler_model.config.text_encoder._name_or_path)
+    rate = {"0.8": "slow", "1": "moderate", "1.2": "slightly fast", "1.5": "fast"}.get(speed, "moderate")
+    tone = {"0.8": "low", "1": "balanced", "1.2": "high"}.get(pitch, "balanced")
+    voice = speaker if speaker in {"Laishram", "Ranjit"} else "Laishram"
+    description = f"{voice}'s Manipuri voice speaks at a {rate} pace with a {tone} pitch. The recording is clear, close and high quality."
+    desc = _parler_description_tokenizer(description, return_tensors="pt").to(_parler_device)
+    prompt = _parler_tokenizer(text, return_tensors="pt").to(_parler_device)
+    with torch.inference_mode():
+        generated = _parler_model.generate(input_ids=desc.input_ids, attention_mask=desc.attention_mask,
+            prompt_input_ids=prompt.input_ids, prompt_attention_mask=prompt.attention_mask)
+    audio = generated.cpu().numpy().squeeze()
+    sf.write(output_path, audio, _parler_model.config.sampling_rate)
+
+
 @app.post("/api/voice/speak")
 async def speak(payload: dict):
     text=payload.get("text","")
     if not isinstance(text,str) or not text.strip() or len(text)>4000:
         raise HTTPException(400,"Provide text between 1 and 4000 characters.")
+    provider = str(payload.get("provider", MIRA_TTS_PROVIDER)).lower()
+    if provider == "parler":
+        language = str(payload.get("language", "auto")).lower()
+        if language not in {"mni", "manipuri", "meitei"}:
+            raise HTTPException(400, "Indic Parler Meitei voice requires language=mni. Select Meitei / Manipuri in Mira.")
+        speaker = str(payload.get("speaker", "Laishram"))
+        speed = str(payload.get("speed", "1"))
+        pitch = str(payload.get("pitch", "1"))
+        if speed not in {"0.8", "1", "1.2", "1.5"} or pitch not in {"0.8", "1", "1.2"}:
+            raise HTTPException(400, "Unsupported speech speed or pitch setting.")
+        with tempfile.NamedTemporaryFile(delete=False,suffix=".wav") as out:
+            output_path=out.name
+        try:
+            async with _parler_lock:
+                await asyncio.wait_for(asyncio.to_thread(_generate_parler_audio,text.strip(),speaker,speed,pitch,output_path),timeout=240)
+            return FileResponse(output_path,media_type="audio/wav",filename="mira-meitei-voice.wav",
+                background=BackgroundTask(lambda: Path(output_path).unlink(missing_ok=True)))
+        except RuntimeError as exc:
+            Path(output_path).unlink(missing_ok=True)
+            raise HTTPException(503,str(exc))
+        except asyncio.TimeoutError:
+            Path(output_path).unlink(missing_ok=True)
+            raise HTTPException(504,"Meitei speech generation timed out.")
+        except Exception:
+            Path(output_path).unlink(missing_ok=True)
+            raise HTTPException(500,"Meitei speech generation failed. Check model access, memory and local dependencies.")
+    if provider != "piper":
+        raise HTTPException(400, "Unknown speech provider.")
     model=Path(PIPER_MODEL)
     if not model.is_file(): raise HTTPException(503,"Piper voice not installed. Add the configured .onnx voice and matching .onnx.json file under models/piper.")
     executable=shutil.which("piper")
