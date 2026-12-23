@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#111318">
+  <title>Mira AI — Voice Assistant</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">✦</div><span>Mira AI</span></div>
+      <button id="newChat" class="new-chat">＋ <span>New chat</span></button>
+      <div class="side-label">YOUR ASSISTANT</div>
+      <div class="side-note">A private, locally-powered AI assistant.</div>
+      <div class="sidebar-bottom">
+        <div class="status-line"><span class="status-dot" id="statusDot"></span><span id="statusText">Checking services…</span></div>
+        <div class="side-note small">Your chats stay in this browser session.</div>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <button id="mobileNew" class="mobile-new" aria-label="New chat">＋</button>
+        <div class="model-name">Mira <span class="model-tag">Local AI</span></div>
+        <div class="top-actions">
+          <label class="language-wrap" title="Preferred response language">
+            <span>Language</span>
+            <select id="language">
+              <option value="auto">Auto detect</option>
+              <option value="English">English</option>
+              <option value="Hindi">हिन्दी</option>
+              <option value="Spanish">Español</option>
+              <option value="French">Français</option>
+              <option value="Japanese">日本語</option>
+              <option value="Mandarin Chinese">中文</option>
+              <option value="Italian">Italiano</option>
+              <option value="Portuguese">Português</option>
+            </select>
+          </label>
+          <label class="voice-toggle"><input id="autoSpeak" type="checkbox" checked> <span>Voice</span></label>
+        </div>
+      </header>
+      <section id="conversation" class="conversation">
+        <div id="welcome" class="welcome">
+          <div class="welcome-orb">✦</div>
+          <h1>What can I help with?</h1>
+          <p>Talk naturally, ask questions, or use your microphone.</p>
+          <div class="suggestions">
+            <button class="suggestion" data-prompt="Introduce yourself and tell me what you can do."><b>✧</b><span>What can you do?</span></button>
+            <button class="suggestion" data-prompt="Help me plan a productive day."><b>◷</b><span>Plan my day</span></button>
+            <button class="suggestion" data-prompt="Teach me five useful phrases in Hindi with their English meanings."><b>文</b><span>Learn a language</span></button>
+            <button class="suggestion" data-prompt="Explain artificial intelligence in simple terms."><b>⌘</b><span>Explain something</span></button>
+          </div>
+        </div>
+        <div id="messages" class="messages"></div>
+      </section>
+      <footer class="composer-area">
+        <div class="composer">
+          <textarea id="prompt" rows="1" placeholder="Message Mira…" aria-label="Message Mira"></textarea>
+          <div class="composer-tools">
+            <div class="left-tools">
+              <button id="micBtn" class="tool-btn" title="Speak" aria-label="Start voice input">🎙</button>
+              <span id="micHint" class="mic-hint">Use microphone</span>
+            </div>
+            <button id="sendBtn" class="send-btn" aria-label="Send message">↑</button>
+          </div>
+        </div>
+        <p class="disclaimer">Mira can make mistakes. Check important information. Voice recognition depends on your browser.</p>
+      </footer>
+    </main>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
