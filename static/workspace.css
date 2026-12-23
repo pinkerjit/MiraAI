@@ -1,0 +1,14 @@
+
+/* Persistent conversation workspace */
+.conversation-list{display:grid;gap:5px;max-height:calc(100dvh - 230px);overflow:auto;margin-top:8px}
+.conversation-item{display:flex;align-items:center;gap:3px;min-width:0;border:1px solid transparent;border-radius:10px}
+.conversation-item.active{background:rgba(166,143,229,.12);border-color:rgba(190,169,255,.18)}
+.conversation-open{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;border:0;background:transparent;color:#c9c4d4;padding:9px 8px;font-size:12px;cursor:pointer}
+.conversation-item.active .conversation-open{color:#eee8ff}
+.conversation-actions{display:flex;opacity:.55}
+.conversation-actions button{width:25px;height:28px;border:0;background:transparent;color:#aaa2ba;cursor:pointer;border-radius:6px}
+.conversation-actions button:hover{background:#393149;color:white}
+.conversation-item:hover .conversation-actions,.conversation-item:focus-within .conversation-actions{opacity:1}
+html[data-theme="light"] .conversation-open{color:#51495f}
+html[data-theme="light"] .conversation-item.active .conversation-open{color:#302744}
+@media(max-width:760px){.conversation-list{display:none}}

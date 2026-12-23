@@ -11,20 +11,21 @@
   <link rel="apple-touch-icon" href="/static/mira.svg">
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/advanced.css">
+  <link rel="stylesheet" href="/static/workspace.css">
 </head>
 <body>
   <div class="app-shell">
     <aside class="sidebar">
       <a class="brand" href="/" aria-label="Mira AI home"><span class="brand-mark">✦</span><span>Mira AI</span></a>
       <button id="newChat" class="new-chat"><span>＋</span> New chat</button>
-      <div class="sidebar-caption">YOUR SPACE</div>
-      <p class="sidebar-copy">A little more human. A little more helpful.</p>
+      <div class="sidebar-caption">YOUR CONVERSATIONS</div>
+      <div id="conversationList" class="conversation-list" aria-label="Saved conversations"></div>
+      <p id="conversationEmpty" class="sidebar-copy" hidden>No saved conversations yet.</p>
       <div class="sidebar-bottom">
         <div class="connection"><span class="status-dot" id="statusDot"></span><span id="statusText">Connecting…</span></div>
-        <p class="privacy-note">Your conversation history is saved on this device.</p>
+        <p class="privacy-note">Conversations are saved privately on this device.</p>
       </div>
     </aside>
-
     <main class="main-panel">
       <header class="topbar">
         <button id="mobileNew" class="icon-button mobile-new" aria-label="Start a new chat">＋</button>
@@ -32,26 +33,16 @@
         <div class="topbar-controls">
           <label class="language-control"><span>Language</span>
             <select id="language" aria-label="Response language">
-              <option value="auto">Auto</option>
-              <option value="English">English</option>
-              <option value="Hindi">हिन्दी</option>
-              <option value="Manipuri">Meitei / Manipuri</option>
-              <option value="Bengali">বাংলা</option>
-              <option value="Assamese">অসমীয়া</option>
-              <option value="Spanish">Español</option>
-              <option value="French">Français</option>
-              <option value="Japanese">日本語</option>
-              <option value="Mandarin Chinese">中文</option>
+              <option value="auto">Auto</option><option value="English">English</option><option value="Hindi">हिन्दी</option>
+              <option value="Manipuri">Meitei / Manipuri</option><option value="Bengali">বাংলা</option><option value="Assamese">অসমীয়া</option>
+              <option value="Spanish">Español</option><option value="French">Français</option><option value="Japanese">日本語</option><option value="Mandarin Chinese">中文</option>
             </select>
           </label>
-          
         </div>
       </header>
-
       <section id="conversation" class="conversation" aria-live="polite">
         <div id="welcome" class="welcome">
-          <div class="welcome-orb"><span>✦</span></div>
-          <div class="eyebrow">YOUR AI COMPANION</div>
+          <div class="welcome-orb"><span>✦</span></div><div class="eyebrow">YOUR AI COMPANION</div>
           <h1>How can I help<br><span>you today?</span></h1>
           <p>Chat and speak with Mira. Your AI runs on your own computer.</p>
           <div class="suggestions">
@@ -63,26 +54,15 @@
         </div>
         <div id="messages" class="messages"></div>
       </section>
-
       <footer class="composer-area">
         <div class="composer">
           <textarea id="prompt" rows="1" placeholder="Message Mira…" aria-label="Message Mira"></textarea>
-          <div class="composer-bottom">
-            <div class="composer-left">
-
-            </div>
-            <div class="composer-right">
-              
-              <button id="sendBtn" class="send-button" aria-label="Send message" title="Send message">↑</button>
-            </div>
-          </div>
+          <div class="composer-bottom"><div class="composer-left"></div><div class="composer-right"><button id="sendBtn" class="send-button" aria-label="Send message" title="Send message">↑</button></div></div>
         </div>
         <p class="disclaimer">Mira can make mistakes. Check important information.</p>
       </footer>
     </main>
   </div>
-  <script src="/static/app.js" defer></script>
-  <script src="/static/advanced.js" defer></script>
-  <script src="/static/voice.js" defer></script>
+  <script src="/static/app.js" defer></script><script src="/static/advanced.js" defer></script><script src="/static/voice.js" defer></script>
 </body>
 </html>
