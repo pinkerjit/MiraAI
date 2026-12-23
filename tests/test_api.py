@@ -191,6 +191,28 @@ class MiraApiTests(unittest.TestCase):
         self.assertEqual(response.json()["source"], "reviewed")
         self.assertEqual(response.json()["result"], "ꯃꯤꯇꯩꯒꯤ")
 
+    def test_meitei_script_converter_maps_supported_letters(self):
+        response = self.client.post("/api/language/convert-script", json={
+            "text":"ꯀꯃ ꯄ", "source_script":"Meitei Mayek", "target_script":"Bengali script"
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["result"], "কম প")
+        self.assertEqual(response.json()["method"], "experimental_character_mapping")
+
+    def test_meitei_script_converter_preserves_and_reports_unmapped_signs(self):
+        response = self.client.post("/api/language/convert-script", json={
+            "text":"ꯀ꯭", "source_script":"Meitei Mayek", "target_script":"Bengali script"
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("꯭", response.json()["unsupported_characters"])
+        self.assertIn("꯭", response.json()["result"])
+
+    def test_meitei_script_converter_rejects_unsupported_script_names(self):
+        response = self.client.post("/api/language/convert-script", json={
+            "text":"text", "source_script":"Romanized Manipuri", "target_script":"Bengali script"
+        })
+        self.assertEqual(response.status_code, 422)
+
     def test_home_and_static_assets_are_served(self):
         home = self.client.get("/")
         self.assertEqual(home.status_code, 200)
