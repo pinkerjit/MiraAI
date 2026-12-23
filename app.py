@@ -232,6 +232,18 @@ def db():
                 CHECK(review_status IN ('unreviewed','reviewed','needs_correction')),
             notes TEXT DEFAULT '', created_at TEXT DEFAULT CURRENT_TIMESTAMP,
             UNIQUE(entry_type, meitei_text, english_text))""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS voice_evaluations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sample_text TEXT NOT NULL,
+            model_name TEXT NOT NULL DEFAULT 'ai4bharat/indic-parler-tts',
+            speaker_profile TEXT NOT NULL DEFAULT 'Laishram',
+            intelligibility INTEGER NOT NULL CHECK(intelligibility BETWEEN 1 AND 5),
+            pronunciation INTEGER NOT NULL CHECK(pronunciation BETWEEN 1 AND 5),
+            naturalness INTEGER NOT NULL CHECK(naturalness BETWEEN 1 AND 5),
+            reviewer_code TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            consent INTEGER NOT NULL CHECK(consent=1),
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
         conn.commit()
         yield conn
     finally:
@@ -387,6 +399,17 @@ class CorpusEntry(BaseModel):
     consent: bool = False
     status: str = "pending"
     notes: str = Field(default="", max_length=1200)
+
+class VoiceEvaluation(BaseModel):
+    sample_text: str = Field(min_length=1, max_length=500)
+    model_name: str = Field(default="ai4bharat/indic-parler-tts", max_length=160)
+    speaker_profile: str = Field(default="Laishram", max_length=80)
+    intelligibility: int = Field(ge=1, le=5)
+    pronunciation: int = Field(ge=1, le=5)
+    naturalness: int = Field(ge=1, le=5)
+    reviewer_code: str = Field(default="", max_length=80)
+    notes: str = Field(default="", max_length=1000)
+    consent: bool = False
 
 class MeiteiLanguageRequest(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
@@ -908,6 +931,30 @@ async def delete_corpus(record_id:int,user:str=Depends(require_admin)):
         cur=c.execute("DELETE FROM corpus WHERE id=?",(record_id,)); c.commit()
         if not cur.rowcount: raise HTTPException(404,"Training record not found.")
     return {"deleted":True}
+
+@app.get("/api/admin/voice-evaluations")
+async def list_voice_evaluations(user: str = Depends(require_admin)):
+    with db() as c:
+        rows = c.execute("SELECT * FROM voice_evaluations ORDER BY id DESC LIMIT 500").fetchall()
+    return [dict(row) for row in rows]
+
+@app.post("/api/admin/voice-evaluations")
+async def add_voice_evaluation(item: VoiceEvaluation, user: str = Depends(require_admin)):
+    if not item.consent:
+        raise HTTPException(400, "Explicit consent to store this voice-quality rating is required.")
+    if item.speaker_profile not in {"Laishram", "Ranjit"}:
+        raise HTTPException(400, "Choose a supported speaker profile.")
+    with db() as c:
+        cur = c.execute("""INSERT INTO voice_evaluations
+            (sample_text,model_name,speaker_profile,intelligibility,pronunciation,naturalness,
+             reviewer_code,notes,consent)
+            VALUES(?,?,?,?,?,?,?,?,1)""",
+            (item.sample_text.strip(),item.model_name,item.speaker_profile,item.intelligibility,
+             item.pronunciation,item.naturalness,item.reviewer_code.strip(),item.notes.strip()))
+        c.execute("INSERT INTO admin_audit(actor,action,target,source_ip) VALUES(?,?,?,?)",
+                  (user,"VOICE_EVALUATION",f"evaluation:{cur.lastrowid}","admin"))
+        c.commit()
+        return dict(c.execute("SELECT * FROM voice_evaluations WHERE id=?",(cur.lastrowid,)).fetchone())
 
 @app.get("/api/admin/language-dataset")
 async def list_language_dataset(entry_type: str = "", q: str = "", user: str = Depends(require_admin)):
