@@ -1,6 +1,8 @@
 import base64
 import tempfile
 import unittest
+import sys
+from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch, AsyncMock
 
@@ -48,6 +50,38 @@ class MiraApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("miraVoicePitch", response.text)
         self.assertIn("utterance.pitch = Number(pitch.value)", response.text)
+
+    def test_meitei_voice_select_uses_shruti_language_code(self):
+        response = self.client.get("/static/voice.js")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.text.count('selected === "Manipuri" ? "mni"'), 2)
+
+    def test_shruti_meitei_transcription_provider(self):
+        class FakeShruti:
+            @classmethod
+            def load(cls, language):
+                self.assertEqual(language, "mni")
+                return cls()
+            def transcribe(self, path, **kwargs):
+                self.assertTrue(Path(path).is_file())
+                return {"text": "ꯃꯤꯇꯩ", "language": "mni"}
+        fake_module = SimpleNamespace(Shruti=FakeShruti)
+        with patch.object(mira, "ASR_PROVIDER", "shruti"), patch.object(mira, "_shruti_asr", None), patch.dict(sys.modules, {"shruti_onnx": fake_module}):
+            response = self.client.post("/api/voice/transcribe",
+                files={"file": ("sample.wav", b"fake-audio", "audio/wav")},
+                data={"language": "mni"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["text"], "ꯃꯤꯇꯩ")
+        self.assertEqual(response.json()["provider"], "shruti")
+        self.assertEqual(response.json()["script"], "Meitei Mayek")
+
+    def test_meitei_transcription_refuses_unverified_whisper_path(self):
+        with patch.object(mira, "ASR_PROVIDER", "faster-whisper"):
+            response = self.client.post("/api/voice/transcribe",
+                files={"file": ("sample.wav", b"fake-audio", "audio/wav")},
+                data={"language": "mni"})
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("MIRA_ASR_PROVIDER=shruti", response.json()["detail"])
 
     def test_voice_script_has_hands_free_conversation_controls(self):
         response = self.client.get("/static/voice.js")
