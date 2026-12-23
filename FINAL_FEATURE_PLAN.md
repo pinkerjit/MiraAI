@@ -25,13 +25,14 @@ Acceptance: all controls perform real actions; cancellation leaves a consistent 
 
 ## Stage 2 — accounts and security
 
-- [ ] User registration, login, logout and password reset.
-- [ ] Strong password hashing, secure session cookies, session expiry and CSRF protection.
-- [ ] User-owned server-side conversations and access-control tests.
+- [x] User registration, login, logout, password hashing, secure session cookies, session expiry and CSRF protection (foundation implemented).
+- [ ] Password reset delivery; the recovery endpoint remains disabled until a verified email delivery flow exists.
+- [x] User-owned server-side conversation APIs and access-control tests (the chat UI still needs automatic account sync).
 - [ ] Optional passkeys or two-factor authentication.
-- [ ] Account deletion, data export and active-device management.
+- [x] Account deletion, data export and active-session management (starter implementation).
 - [ ] Admin role separation, audit events and safer recovery.
 - [ ] Malware scanning and strict validation for uploaded files.
+- [x] Configurable per-process rate limits for chat, voice, admin and account authentication endpoints.
 - [ ] Shared rate limiting for multi-worker hosting, monitoring and dependency/security scanning.
 
 Acceptance: automated tests prove users cannot read or modify another user's data; secrets and private content are not written to logs.
@@ -79,14 +80,16 @@ Acceptance: document parsing tests include malformed files, size limits and priv
 
 Acceptance: tools are disabled until configured; the UI clearly distinguishes local, hosted and third-party processing.
 
-## Stage 7 — cloud and iPhone
+## Stage 7 — cloud and mobile
 
 - [ ] Select a hosting provider and deploy a hardened server.
 - [ ] Configure domain, HTTPS, secrets, persistent storage and backups.
 - [ ] Add opt-in encrypted cross-device synchronization.
 - [ ] Add health monitoring, restore drills, quotas and cost controls.
 - [ ] Test the PWA on a physical iPhone 16.
-- [ ] Evaluate a native iOS client and on-device inference separately.
+- [x] Add native iOS SwiftUI and Android Kotlin/Jetpack Compose starter clients that connect to the existing HTTPS API.
+- [ ] Validate both clients on physical devices; add native voice, secure account sessions, push notifications and app-store packaging.
+- [ ] Evaluate on-device inference separately.
 
 Acceptance: successful deployment, backup restore and iPhone tests are recorded. Do not expose Ollama directly to the public internet.
 
@@ -103,13 +106,13 @@ Acceptance: payment webhooks are verified and idempotent; local model use remain
 
 ## Current known limitations
 
-- The current product is a local-first PWA and computer-hosted Ollama stack, not a public cloud deployment.
+- The current product is a local-first PWA plus native iOS/Android client starters and a computer-hosted Ollama stack, not a public cloud deployment.
 - Browser conversation storage is local to each device; cloud synchronization is not implemented.
 - The planned 30,000-entry dataset is not yet populated in the database.
 - The starter Piper voice is English; Meitei STT/TTS quality is not established.
 - The existing admin gate is starter HTTP Basic authentication, not production-grade user/session security.
 - Current in-memory rate limits are not sufficient for multi-worker public hosting.
-- No payment, subscription, native iOS or wake-word system is currently enabled.
+- No payment, subscription, native mobile voice, wake-word system or physical-device release is currently enabled.
 
 ## Release rule
 
