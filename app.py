@@ -45,6 +45,12 @@ _rate_lock = asyncio.Lock()
 @app.middleware("http")
 async def security_and_rate_limit(request, call_next):
     path = request.url.path
+    if request.cookies.get("mira_session") and request.method in {"POST", "PUT", "PATCH", "DELETE"} and path.startswith("/api/auth/"):
+        csrf_cookie = request.cookies.get("mira_csrf", "")
+        csrf_header = request.headers.get("x-csrf-token", "")
+        if not csrf_cookie or not csrf_header or not hmac.compare_digest(csrf_cookie, csrf_header):
+            return JSONResponse({"detail": "CSRF validation failed."}, status_code=403)
+
     limit_config = MIRA_RATE_LIMITS.get(path)
     if path.startswith("/api/admin"):
         limit_config = (int(os.getenv("MIRA_ADMIN_API_LIMIT", "60")), 60)
@@ -82,11 +88,6 @@ async def security_and_rate_limit(request, call_next):
     response.headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=()"
     response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
     response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
-    if request.cookies.get("mira_session") and request.method in {"POST", "PUT", "PATCH", "DELETE"} and path.startswith("/api/auth/"):
-        csrf_cookie = request.cookies.get("mira_csrf", "")
-        csrf_header = request.headers.get("x-csrf-token", "")
-        if not csrf_cookie or not csrf_header or not hmac.compare_digest(csrf_cookie, csrf_header):
-            return JSONResponse({"detail": "CSRF validation failed."}, status_code=403)
     actor = getattr(request.state, "admin_user", None)
     if actor and request.method in {"POST", "PUT", "PATCH", "DELETE"} and path.startswith("/api/admin/") and response.status_code < 400:
         try:
