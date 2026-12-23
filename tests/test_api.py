@@ -185,7 +185,8 @@ class MiraApiTests(unittest.TestCase):
         self.assertEqual(weak.status_code, 422)
         body={"email":"unique@example.com","password":"long-password-12345","display_name":"Unique"}
         self.assertEqual(self.client.post("/api/auth/register",json=body).status_code,200)
-        duplicate=self.client.post("/api/auth/register",json=body)
+        csrf=self.client.cookies.get("mira_csrf")
+        duplicate=self.client.post("/api/auth/register",json=body,headers={"X-CSRF-Token":csrf})
         self.assertEqual(duplicate.status_code,409)
 
 
