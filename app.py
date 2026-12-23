@@ -1379,18 +1379,34 @@ async def add_voice_evaluation(item: VoiceEvaluation, user: str = Depends(requir
         return dict(c.execute("SELECT * FROM voice_evaluations WHERE id=?",(cur.lastrowid,)).fetchone())
 
 @app.get("/api/admin/language-dataset")
-async def list_language_dataset(entry_type: str = "", q: str = "", user: str = Depends(require_admin)):
+async def list_language_dataset(
+    entry_type: str = "", q: str = "", script: str = "",
+    review_status: str = "", offset: int = 0, limit: int = 100,
+    user: str = Depends(require_admin)
+):
     if entry_type and entry_type not in {"word", "phrase", "sentence"}:
         raise HTTPException(400, "Invalid entry type.")
+    if review_status and review_status not in {"unreviewed", "reviewed", "needs_correction"}:
+        raise HTTPException(400, "Invalid review status.")
+    if offset < 0 or not 1 <= limit <= 500:
+        raise HTTPException(400, "Invalid pagination values.")
+    clauses = ["(meitei_text LIKE ? OR english_text LIKE ?)"]
+    params = [f"%{q}%", f"%{q}%"]
+    if entry_type:
+        clauses.append("entry_type=?")
+        params.append(entry_type)
+    if script:
+        clauses.append("script=?")
+        params.append(script)
+    if review_status:
+        clauses.append("review_status=?")
+        params.append(review_status)
+    params.extend([limit, offset])
     with db() as c:
-        if entry_type:
-            rows = c.execute("""SELECT * FROM language_entries
-                WHERE entry_type=? AND (meitei_text LIKE ? OR english_text LIKE ?)
-                ORDER BY id DESC LIMIT 500""", (entry_type, f"%{q}%", f"%{q}%")).fetchall()
-        else:
-            rows = c.execute("""SELECT * FROM language_entries
-                WHERE meitei_text LIKE ? OR english_text LIKE ?
-                ORDER BY id DESC LIMIT 500""", (f"%{q}%", f"%{q}%")).fetchall()
+        rows = c.execute(
+            "SELECT * FROM language_entries WHERE " + " AND ".join(clauses) +
+            " ORDER BY id DESC LIMIT ? OFFSET ?", params
+        ).fetchall()
     return [dict(r) for r in rows]
 
 @app.put("/api/admin/language-dataset/{entry_id}")
