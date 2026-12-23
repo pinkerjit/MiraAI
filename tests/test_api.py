@@ -213,8 +213,16 @@ class MiraApiTests(unittest.TestCase):
         })
         self.assertEqual(response.status_code, 422)
 
+    def test_meitei_ocr_ne_ocr_provider_returns_line_text(self):
+        with (patch.object(mira, "MIRA_OCR_PROVIDER", "ne-ocr"), patch.object(mira, "_ne_ocr_predict", return_value="ꯃꯤꯇꯩ")):
+            response = self.client.post("/api/language/ocr", files={"file":("line.png",b"mock-image","image/png")}, data={"script":"Meitei Mayek"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["text"], "ꯃꯤꯇꯩ")
+        self.assertEqual(response.json()["provider"], "MWirelabs/ne-ocr")
+        self.assertIn("Word/line recogniser", response.json()["warning"])
+
     def test_meitei_ocr_requires_configured_provider(self):
-        with patch.object(mira, "MIRA_OCR_URL", ""):
+        with (patch.object(mira, "MIRA_OCR_PROVIDER", "external"), patch.object(mira, "MIRA_OCR_URL", "")):
             response = self.client.post("/api/language/ocr",
                 files={"file":("sample.png",b"fake-image","image/png")},
                 data={"script":"Meitei Mayek"})
