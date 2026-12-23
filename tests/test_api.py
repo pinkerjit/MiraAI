@@ -46,7 +46,7 @@ class MiraApiTests(unittest.TestCase):
         return {"X-CSRF-Token": csrf}
 
 
-    def test_language_dataset_filters_by_script_and_review_status(self):
+    def test_language_dataset_bulk_import_forces_unreviewed_status(self):
         headers = self.admin_headers()
         response = self.client.post("/api/admin/language-dataset/import", headers=headers, json=[
             {"entry_type":"word","meitei_text":"ꯃꯤꯇꯩ","english_text":"Meitei","transliteration":"Meitei",
@@ -55,11 +55,26 @@ class MiraApiTests(unittest.TestCase):
              "script":"Bengali script","category":"word","source":"curated-source","license":"MIT","review_status":"unreviewed"}
         ])
         self.assertEqual(response.status_code, 200)
-        filtered = self.client.get("/api/admin/language-dataset?entry_type=word&script=Meitei+Mayek&review_status=reviewed")
-        self.assertEqual(filtered.status_code, 200)
-        self.assertEqual(len(filtered.json()), 1)
-        self.assertEqual(filtered.json()[0]["script"], "Meitei Mayek")
-        self.assertEqual(filtered.json()[0]["review_status"], "reviewed")
+        self.assertEqual(response.json()["review_status"], "unreviewed")
+        reviewed = self.client.get("/api/admin/language-dataset?entry_type=word&script=Meitei+Mayek&review_status=reviewed")
+        self.assertEqual(reviewed.status_code, 200)
+        self.assertEqual(reviewed.json(), [])
+        unreviewed = self.client.get("/api/admin/language-dataset?entry_type=word&script=Meitei+Mayek&review_status=unreviewed")
+        self.assertEqual(len(unreviewed.json()), 1)
+
+    def test_language_dataset_import_is_idempotent_for_duplicate_batches(self):
+        headers = self.admin_headers()
+        item = {"entry_type":"word","meitei_text":"ꯃꯤꯇꯩ","english_text":"Meitei","transliteration":"Meitei",
+                "script":"Meitei Mayek","category":"word","source":"curated-source","license":"MIT",
+                "review_status":"reviewed"}
+        first = self.client.post("/api/admin/language-dataset/import", headers=headers, json=[item, item])
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json()["inserted"], 1)
+        self.assertEqual(first.json()["skipped"], 1)
+        second = self.client.post("/api/admin/language-dataset/import", headers=headers, json=[item])
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(second.json()["inserted"], 0)
+        self.assertEqual(second.json()["skipped"], 1)
 
     def test_language_dataset_rejects_invalid_review_filter_and_pagination(self):
         self.admin_headers()
