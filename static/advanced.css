@@ -29,3 +29,159 @@ html[data-theme="light"] .new-chat,html[data-theme="light"] .advanced-button{bac
 html[data-theme="light"] .mira-dialog{background:#fff;color:#211d2b}
 html[data-theme="light"] .settings-card textarea,html[data-theme="light"] .setting-row select{background:#f7f5fa;color:#211d2b;border-color:#ddd5e9}
 @media(max-width:760px){.topbar-controls{gap:5px}.search-toggle{font-size:0}.search-toggle input{width:17px;height:17px}.advanced-button{min-width:30px;height:32px;padding:0 7px}.composer .attachment-preview{padding-bottom:8px}}
+
+
+/* Premium glass visual system — layered over the existing accessible layout. */
+:root {
+  --glass-surface: rgba(28, 26, 40, .68);
+  --glass-raised: rgba(39, 35, 55, .76);
+  --glass-border: rgba(214, 202, 255, .14);
+  --glass-highlight: rgba(255, 255, 255, .07);
+  --glass-shadow: 0 22px 70px rgba(0, 0, 0, .28);
+  --glass-blur: 22px;
+}
+html, body { background: #0b0b12; }
+body {
+  background:
+    radial-gradient(ellipse at 13% 12%, rgba(116, 91, 190, .19), transparent 34%),
+    radial-gradient(ellipse at 88% 82%, rgba(67, 139, 133, .11), transparent 32%),
+    #0b0b12;
+}
+.app-shell {
+  background:
+    radial-gradient(ellipse at 52% -8%, rgba(133, 105, 213, .17), transparent 44%),
+    linear-gradient(135deg, rgba(15, 14, 24, .96), rgba(12, 13, 20, .98));
+}
+.sidebar {
+  background: rgba(18, 17, 27, .72);
+  border-right-color: rgba(220, 210, 255, .09);
+  backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+}
+.brand-mark, .mobile-brand-mark, .welcome-orb {
+  background: linear-gradient(145deg, #f1eaff 0%, #c6b4ff 42%, #8d79ec 100%);
+  box-shadow: 0 8px 32px rgba(164, 139, 255, .24), inset 0 1px 0 rgba(255,255,255,.6);
+}
+.new-chat, .suggestion, .composer, .model-pill, .language-control select,
+.advanced-button, .attach-button, .voice-toggle {
+  border-color: var(--glass-border);
+  background: var(--glass-surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+.new-chat, .suggestion, .composer, .advanced-button, .attach-button, .voice-toggle {
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+}
+.new-chat { border-radius: 14px; }
+.new-chat:hover, .suggestion:hover {
+  background: rgba(70, 59, 99, .62);
+  border-color: rgba(196, 177, 255, .35);
+  transform: translateY(-1px);
+}
+.topbar {
+  background: rgba(13, 13, 21, .62);
+  border-bottom-color: rgba(220, 210, 255, .09);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+}
+.model-pill {
+  color: #d8ceff;
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+.welcome-orb {
+  border: 1px solid rgba(255,255,255,.3);
+  border-radius: 24px;
+}
+.welcome h1 { letter-spacing: -2.2px; }
+.welcome h1 span {
+  background: linear-gradient(100deg, #e4d9ff, #aa96ff 55%, #8edbc9);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.suggestion {
+  border-radius: 17px;
+  padding: 15px;
+  transition: transform .2s ease, background .2s ease, border-color .2s ease;
+}
+.suggestion-icon {
+  background: linear-gradient(145deg, rgba(169, 146, 239, .22), rgba(109, 92, 155, .18));
+  border: 1px solid rgba(210, 195, 255, .12);
+  border-radius: 12px;
+}
+.messages .message.assistant .avatar {
+  box-shadow: 0 5px 20px rgba(164, 139, 255, .18);
+}
+.message.user .message-body {
+  background: rgba(42, 39, 55, .58);
+  border: 1px solid rgba(214, 202, 255, .1);
+  border-radius: 17px 17px 5px 17px;
+  padding: 11px 15px;
+  flex: 0 1 auto;
+  max-width: min(86%, 620px);
+}
+.message.assistant .message-body { padding-top: 5px; }
+.composer-area { padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+.composer {
+  border-radius: 23px;
+  padding: 14px 14px 11px;
+  background: rgba(30, 28, 43, .78);
+  border-color: rgba(207, 192, 255, .2);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255,255,255,.09);
+}
+.composer:focus-within {
+  border-color: rgba(190, 169, 255, .48);
+  box-shadow: 0 18px 55px rgba(0,0,0,.32), 0 0 0 3px rgba(164,139,255,.08), inset 0 1px 0 rgba(255,255,255,.1);
+}
+.send-button {
+  border-radius: 13px;
+  background: linear-gradient(145deg, #eee5ff, #bba8ff 58%, #9a87ee);
+  box-shadow: 0 5px 18px rgba(163, 137, 255, .24), inset 0 1px 0 rgba(255,255,255,.55);
+  transition: transform .16s ease, filter .16s ease;
+}
+.send-button:hover { transform: translateY(-1px); filter: brightness(1.06); }
+button:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid #c4b3ff;
+  outline-offset: 3px;
+}
+.disclaimer { color: rgba(191, 184, 207, .64); }
+html[data-theme="light"] body {
+  background:
+    radial-gradient(ellipse at 12% 10%, rgba(176, 157, 232, .18), transparent 36%),
+    #f5f3fa;
+}
+html[data-theme="light"] .app-shell {
+  background: linear-gradient(135deg, rgba(248,247,252,.96), rgba(240,237,248,.98));
+}
+html[data-theme="light"] .sidebar, html[data-theme="light"] .topbar {
+  background: rgba(255,255,255,.72);
+  border-color: rgba(112,94,151,.12);
+}
+html[data-theme="light"] .suggestion, html[data-theme="light"] .composer,
+html[data-theme="light"] .new-chat, html[data-theme="light"] .advanced-button {
+  background: rgba(255,255,255,.7);
+  border-color: rgba(112,94,151,.17);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 10px 30px rgba(53,39,91,.05);
+}
+html[data-theme="light"] .message.user .message-body {
+  background: rgba(233,228,245,.72);
+  border-color: rgba(112,94,151,.12);
+}
+@media (max-width: 760px) {
+  .topbar { background: rgba(13,13,21,.76); }
+  .welcome { width: min(620px, calc(100% - 34px)); }
+  .suggestions { gap: 9px; }
+  .suggestion { border-radius: 15px; }
+  .composer-area { width: calc(100% - 24px); }
+  .composer { border-radius: 20px; }
+  .message.user .message-body { max-width: 92%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}

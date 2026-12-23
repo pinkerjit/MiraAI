@@ -2,6 +2,10 @@
 
 Mira runs its AI models on your own computer. No Gemini API key, ElevenLabs account or cloud inference service is required.
 
+## Interface and architecture
+
+Mira's premium responsive glass UI and application architecture are documented in [UI_ARCHITECTURE.md](UI_ARCHITECTURE.md).
+
 ## What runs locally
 
 - **Chat:** Ollama with an open model (starter: Qwen 2.5 3B).
