@@ -1,0 +1,1 @@
+#!/usr/bin/env bash\npython3 -m venv .venv\nsource .venv/bin/activate\npip install -r requirements.txt\nuvicorn app:app --reload --host 127.0.0.1 --port 8000\n
