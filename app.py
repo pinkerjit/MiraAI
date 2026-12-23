@@ -399,6 +399,19 @@ async def list_language_dataset(entry_type: str = "", q: str = "", user: str = D
                 ORDER BY id DESC LIMIT 500""", (f"%{q}%", f"%{q}%")).fetchall()
     return [dict(r) for r in rows]
 
+@app.put("/api/admin/language-dataset/{entry_id}")
+async def review_language_entry(entry_id: int, item: LanguageEntry, user: str = Depends(require_admin)):
+    with db() as c:
+        cur = c.execute("""UPDATE language_entries SET entry_type=?,meitei_text=?,english_text=?,
+            transliteration=?,script=?,category=?,source=?,license=?,review_status=?,notes=?
+            WHERE id=?""",
+            (item.entry_type,item.meitei_text.strip(),item.english_text.strip(),item.transliteration,
+             item.script,item.category,item.source,item.license,item.review_status,item.notes,entry_id))
+        c.commit()
+        if not cur.rowcount:
+            raise HTTPException(404, "Language entry not found.")
+        return dict(c.execute("SELECT * FROM language_entries WHERE id=?", (entry_id,)).fetchone())
+
 @app.post("/api/admin/language-dataset/import")
 async def import_language_dataset(items: list[LanguageEntry], user: str = Depends(require_admin)):
     if not items or len(items) > 500:
