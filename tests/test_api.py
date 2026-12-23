@@ -209,6 +209,12 @@ class MiraApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertIn("SearXNG", response.json()["detail"])
 
+    def test_meitei_language_lab_page_is_served(self):
+        response = self.client.get("/language")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Meitei Language Lab", response.text)
+        self.assertIn("/static/meitei.js", response.text)
+
     def test_meitei_language_status_reports_real_database_counts(self):
         response = self.client.get("/api/language/status")
         self.assertEqual(response.status_code, 200)
