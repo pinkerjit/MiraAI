@@ -111,6 +111,16 @@ def db():
             id INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT NOT NULL,
             action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '',
             source_ip TEXT NOT NULL DEFAULT '', created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS language_entries (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            entry_type TEXT NOT NULL CHECK(entry_type IN ('word','phrase','sentence')),
+            meitei_text TEXT NOT NULL, english_text TEXT NOT NULL,
+            transliteration TEXT DEFAULT '', script TEXT DEFAULT 'Meitei Mayek',
+            category TEXT DEFAULT 'general', source TEXT NOT NULL,
+            license TEXT NOT NULL, review_status TEXT NOT NULL DEFAULT 'unreviewed'
+                CHECK(review_status IN ('unreviewed','reviewed','needs_correction')),
+            notes TEXT DEFAULT '', created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(entry_type, meitei_text, english_text))""")
         conn.commit()
         yield conn
     finally:
@@ -164,6 +174,32 @@ class CorpusEntry(BaseModel):
     consent: bool = False
     status: str = "pending"
     notes: str = Field(default="", max_length=1200)
+
+class LanguageEntry(BaseModel):
+    entry_type: str
+    meitei_text: str = Field(min_length=1, max_length=2000)
+    english_text: str = Field(min_length=1, max_length=2000)
+    transliteration: str = Field(default="", max_length=2000)
+    script: str = Field(default="Meitei Mayek", max_length=80)
+    category: str = Field(default="general", max_length=100)
+    source: str = Field(min_length=1, max_length=300)
+    license: str = Field(min_length=1, max_length=120)
+    review_status: str = "unreviewed"
+    notes: str = Field(default="", max_length=1000)
+
+    @field_validator("entry_type")
+    @classmethod
+    def valid_entry_type(cls, value):
+        if value not in {"word", "phrase", "sentence"}:
+            raise ValueError("entry_type must be word, phrase or sentence.")
+        return value
+
+    @field_validator("review_status")
+    @classmethod
+    def valid_review_status(cls, value):
+        if value not in {"unreviewed", "reviewed", "needs_correction"}:
+            raise ValueError("Invalid review_status.")
+        return value
 
 @app.get("/api/health")
 async def health():
@@ -297,7 +333,10 @@ async def admin_stats(user: str = Depends(require_admin)):
         records=c.execute("SELECT COUNT(*) n FROM corpus").fetchone()["n"]
         approved=c.execute("SELECT COUNT(*) n FROM corpus WHERE status='approved' AND consent=1").fetchone()["n"]
         pending=c.execute("SELECT COUNT(*) n FROM corpus WHERE status='pending'").fetchone()["n"]
-    return {"dictionary_entries":words,"corpus_records":records,"approved_consented":approved,"pending_review":pending}
+        dataset = {row["entry_type"]: row["n"] for row in c.execute("SELECT entry_type,COUNT(*) n FROM language_entries GROUP BY entry_type")}
+        dataset_reviewed = c.execute("SELECT COUNT(*) n FROM language_entries WHERE review_status='reviewed'").fetchone()["n"]
+    return {"dictionary_entries":words,"corpus_records":records,"approved_consented":approved,"pending_review":pending,
+            "language_dataset": {"word":dataset.get("word",0),"phrase":dataset.get("phrase",0),"sentence":dataset.get("sentence",0),"reviewed":dataset_reviewed}}
 @app.get("/api/admin/dictionary")
 async def list_dictionary(q: str = "", user: str = Depends(require_admin)):
     with db() as c:
@@ -344,6 +383,38 @@ async def delete_corpus(record_id:int,user:str=Depends(require_admin)):
         cur=c.execute("DELETE FROM corpus WHERE id=?",(record_id,)); c.commit()
         if not cur.rowcount: raise HTTPException(404,"Training record not found.")
     return {"deleted":True}
+
+@app.get("/api/admin/language-dataset")
+async def list_language_dataset(entry_type: str = "", q: str = "", user: str = Depends(require_admin)):
+    if entry_type and entry_type not in {"word", "phrase", "sentence"}:
+        raise HTTPException(400, "Invalid entry type.")
+    with db() as c:
+        if entry_type:
+            rows = c.execute("""SELECT * FROM language_entries
+                WHERE entry_type=? AND (meitei_text LIKE ? OR english_text LIKE ?)
+                ORDER BY id DESC LIMIT 500""", (entry_type, f"%{q}%", f"%{q}%")).fetchall()
+        else:
+            rows = c.execute("""SELECT * FROM language_entries
+                WHERE meitei_text LIKE ? OR english_text LIKE ?
+                ORDER BY id DESC LIMIT 500""", (f"%{q}%", f"%{q}%")).fetchall()
+    return [dict(r) for r in rows]
+
+@app.post("/api/admin/language-dataset/import")
+async def import_language_dataset(items: list[LanguageEntry], user: str = Depends(require_admin)):
+    if not items or len(items) > 500:
+        raise HTTPException(400, "Import between 1 and 500 entries per batch.")
+    inserted = 0
+    with db() as c:
+        for item in items:
+            cur = c.execute("""INSERT OR IGNORE INTO language_entries
+                (entry_type,meitei_text,english_text,transliteration,script,category,source,license,review_status,notes)
+                VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                (item.entry_type,item.meitei_text.strip(),item.english_text.strip(),item.transliteration,
+                 item.script,item.category,item.source,item.license,item.review_status,item.notes))
+            inserted += cur.rowcount
+        c.commit()
+    return {"received":len(items),"inserted":inserted,"skipped":len(items)-inserted,
+            "message":"Imported entries are marked according to their review_status; unreviewed entries must be checked by a fluent speaker."}
 
 @app.get("/api/admin/audit")
 async def admin_audit(user: str = Depends(require_admin)):
