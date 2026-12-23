@@ -98,8 +98,9 @@
     persistActive(); promptEl.value = ""; promptEl.style.height = "auto"; setBusy(true);
     const waiting = renderMessage("assistant", "Mira is thinking…"); waiting.querySelector(".message-body").classList.add("typing");
     try {
-      const response = await fetch("/api/chat/stream", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: c.messages.slice(-30), language: $("language").value }) });
+      activeController = new AbortController(); activeAnswer = "";
+      const response = await fetch("/api/chat/stream", { method: "POST", headers: { "Content-Type": "application/json" }, signal: activeController.signal,
+        body: JSON.stringify({ messages: c.messages.slice(-30), language: $("language").value, model: $("modelSelect").value, mode: $("assistantMode").value }) });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
         throw new Error(data.detail || "Mira could not get a response.");
@@ -134,6 +135,8 @@
     } finally { setBusy(false); promptEl.focus(); }
   }
   $("sendBtn").addEventListener("click", () => sendMessage(promptEl.value));
+  $("stopBtn").addEventListener("click", () => { if (activeController) activeController.abort(); });
+  $("conversationSearch").addEventListener("input", renderConversationList);
   promptEl.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(promptEl.value); } });
   promptEl.addEventListener("input", () => { promptEl.style.height = "auto"; promptEl.style.height = Math.min(promptEl.scrollHeight, 160) + "px"; });
   $("newChat").addEventListener("click", createConversation); $("mobileNew").addEventListener("click", createConversation);
@@ -146,6 +149,8 @@
       $("statusText").title = s.models?.length ? "Installed models: " + s.models.join(", ") : "No installed model detected";
     } catch { $("statusText").textContent = "Backend unavailable"; }
   }
+  async function loadModels() { try { const response = await fetch("/api/models"); const data = await response.json(); const select = $("modelSelect"); select.replaceChildren(); const models = data.models || []; (models.length ? models : [data.default || ""]).forEach(name => { const option = document.createElement("option"); option.value = name; option.textContent = name || "Default model"; select.append(option); }); if (data.default) select.value = data.default; } catch { const option = document.createElement("option"); option.value = ""; option.textContent = "Default model"; $("modelSelect").append(option); } }
+  function regenerateLast() { const c = current(); if (!c || busy) return; const index = c.messages.map(m => m.role).lastIndexOf("user"); if (index < 0) return; const prompt = c.messages[index].content; c.messages = c.messages.slice(0, index + 1); persistActive(); showActive(); sendMessage(prompt); }
   load(); loadModels(); checkStatus();
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 })();
