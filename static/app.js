@@ -38,6 +38,6 @@ promptEl.addEventListener("input",()=>{promptEl.style.height="auto";promptEl.sty
 function newChat(){history=[];saveHistory();messagesEl.innerHTML="";$("welcome").hidden=false;promptEl.value="";promptEl.focus();}
 $("newChat").addEventListener("click",newChat);$("mobileNew").addEventListener("click",newChat);
 document.querySelectorAll(".suggestion").forEach(b=>b.addEventListener("click",()=>sendMessage(b.dataset.prompt)));
-async function checkStatus(){try{const r=await fetch("/api/health");const s=await r.json();const ready=s.configured===true;$("statusDot").classList.toggle("ok",ready);$("statusText").textContent=ready?"Connected · "+s.model:"Gemini key needed";}catch{$("statusText").textContent="Backend unavailable";}}
+async function checkStatus(){try{const r=await fetch("/api/health");const s=await r.json();const ready=s.configured===true;$("statusDot").classList.toggle("ok",ready);$("statusText").textContent=s.offline_ready?"Local · "+s.model:(ready?"Model missing · pull "+s.model:"Local model server offline");}catch{$("statusText").textContent="Backend unavailable";}}
 loadHistory();checkStatus();
 if("serviceWorker"in navigator&&location.protocol.startsWith("http"))window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
