@@ -1083,26 +1083,56 @@ def _ne_ocr_pdf_predict(raw: bytes) -> dict:
             page = document[index]
             try:
                 page_width, page_height = page.get_size()
+                # Prefer a real selectable PDF text layer when it contains
+                # substantial content. This avoids OCR artefacts on digital
+                # PDFs and lets those documents work without PyTorch/docTR.
+                textpage = page.get_textpage()
+                try:
+                    embedded = textpage.get_text_range() or ""
+                finally:
+                    textpage.close()
+                embedded = embedded.replace("\r\n", "\n").replace("\r", "\n")
+                embedded = "".join(ch for ch in embedded if ch in "\n\t" or ord(ch) >= 32)
+                embedded = embedded.strip()
+                embedded_tokens = [token for token in embedded.split() if token.strip()]
+                if len(embedded) >= 40 and len(embedded_tokens) >= 4:
+                    page_results.append({
+                        "page": index + 1,
+                        "text": embedded,
+                        "lines": [line.strip() for line in embedded.splitlines() if line.strip()],
+                        "detected_words": 0,
+                        "recognised_words": len(embedded_tokens),
+                        "width": round(page_width),
+                        "height": round(page_height),
+                        "source": "embedded_text",
+                    })
+                    continue
+
+                if MIRA_OCR_PROVIDER != "ne-ocr":
+                    raise RuntimeError("This PDF has no substantial selectable text. Set MIRA_OCR_PROVIDER=ne-ocr and install requirements-ocr.txt for scanned-page OCR.")
                 scale = 1.5
                 if page_width * scale * page_height * scale > 40000000:
                     scale = (40000000 / (page_width * page_height)) ** 0.5 * 0.95
                 if scale < 0.5:
                     raise ValueError("A PDF page is too large to render safely.")
                 bitmap = page.render(scale=scale)
-                image = bitmap.to_pil().convert("RGB")
-                buffer = io.BytesIO()
-                image.save(buffer, format="PNG")
-                result = _ne_ocr_full_page_predict(buffer.getvalue())
-                page_results.append({
-                    "page": index + 1,
-                    "text": result.get("text", ""),
-                    "lines": result.get("lines", []),
-                    "detected_words": result.get("detected_words", 0),
-                    "recognised_words": result.get("recognised_words", 0),
-                    "width": image.width,
-                    "height": image.height,
-                })
-                bitmap.close()
+                try:
+                    image = bitmap.to_pil().convert("RGB")
+                    buffer = io.BytesIO()
+                    image.save(buffer, format="PNG")
+                    result = _ne_ocr_full_page_predict(buffer.getvalue())
+                    page_results.append({
+                        "page": index + 1,
+                        "text": result.get("text", ""),
+                        "lines": result.get("lines", []),
+                        "detected_words": result.get("detected_words", 0),
+                        "recognised_words": result.get("recognised_words", 0),
+                        "width": image.width,
+                        "height": image.height,
+                        "source": "ocr",
+                    })
+                finally:
+                    bitmap.close()
             finally:
                 page.close()
     finally:
@@ -1118,6 +1148,8 @@ def _ne_ocr_pdf_predict(raw: bytes) -> dict:
         "page_count": len(page_results),
         "detected_words": sum(page["detected_words"] for page in page_results),
         "recognised_words": sum(page["recognised_words"] for page in page_results),
+        "embedded_text_pages": sum(page.get("source") == "embedded_text" for page in page_results),
+        "ocr_pages": sum(page.get("source") == "ocr" for page in page_results),
     }
 
 
@@ -1132,8 +1164,6 @@ async def meitei_ocr_pdf(file: UploadFile = File(...), script: str = Form("auto"
         raise HTTPException(413, "PDF must be between 1 byte and 10 MB.")
     if not raw.lstrip().startswith(b"%PDF-"):
         raise HTTPException(415, "The uploaded file does not have a valid PDF signature.")
-    if MIRA_OCR_PROVIDER != "ne-ocr":
-        raise HTTPException(503, "Set MIRA_OCR_PROVIDER=ne-ocr and install requirements-ocr.txt to enable PDF OCR.")
     try:
         async with _ne_ocr_lock:
             result = await asyncio.wait_for(asyncio.to_thread(_ne_ocr_pdf_predict, raw), timeout=600.0)
@@ -1142,8 +1172,8 @@ async def meitei_ocr_pdf(file: UploadFile = File(...), script: str = Form("auto"
         return {
             **result,
             "script": script,
-            "provider": "PDFium + docTR DBNet + MWirelabs/ne-ocr",
-            "warning": "Experimental PDF OCR. Each page is rendered and scanned independently. Reading order, columns and Meitei recognition may be imperfect. Review all output with a fluent Meitei reader. The PDF is processed in memory and is not saved by Mira."
+            "provider": "PDFium text-layer extraction + optional docTR DBNet/MWirelabs NE-OCR",
+            "warning": "Hybrid PDF extraction: pages with substantial selectable text use the embedded text layer; scanned pages use Experimental PDF OCR and require MIRA_OCR_PROVIDER=ne-ocr plus optional model dependencies. OCR reading order and Meitei recognition may be imperfect. Review all output with a fluent Meitei reader. The PDF is processed in memory and is not saved by Mira."
         }
     except HTTPException:
         raise
