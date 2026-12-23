@@ -26,9 +26,9 @@
 <label>Converted text</label><div id="convertResult" class="result" aria-live="polite">Converted text will appear here.</div>
 <p class="notice" id="convertNotice"></p></section>
 <section class="lab-card"><h2>Meitei OCR · Image extraction</h2>
-<p class="notice">Extract text from a photo using your configured OCR service. Images are not stored by Mira. PDF/document extraction is not enabled in this first version.</p>
+<p class="notice">Recognise a tightly cropped single word or text line with the optional NE-OCR model, or use your configured local OCR service. NE-OCR does not scan full pages.</p>
 <label for="ocrScript">Expected script</label><select id="ocrScript"><option value="auto">Auto detect</option><option>Meitei Mayek</option><option>Bengali script</option></select>
-<label for="ocrImage">Choose an image (JPG, PNG, WEBP, TIFF or BMP; max 10 MB)</label><input id="ocrImage" type="file" accept="image/jpeg,image/png,image/webp,image/tiff,image/bmp" style="width:100%;margin:8px 0;color:inherit">
+<label for="ocrImage">Choose a cropped word or line (JPG, PNG, WEBP, TIFF or BMP; max 10 MB)</label><input id="ocrImage" type="file" accept="image/jpeg,image/png,image/webp,image/tiff,image/bmp" style="width:100%;margin:8px 0;color:inherit">
 <div class="lab-actions"><button id="ocrRun" type="button">Extract text</button></div>
 <label for="ocrResult">Recognised text · editable for correction</label><textarea id="ocrResult" maxlength="12000" placeholder="OCR text will appear here…"></textarea>
 <p class="notice" id="ocrNotice"></p>
