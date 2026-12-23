@@ -411,6 +411,18 @@ class VoiceEvaluation(BaseModel):
     notes: str = Field(default="", max_length=1000)
     consent: bool = False
 
+class MeiteiScriptConvertRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    source_script: str
+    target_script: str
+
+    @field_validator("source_script", "target_script")
+    @classmethod
+    def valid_conversion_script(cls, value):
+        if value not in {"Meitei Mayek", "Bengali script"}:
+            raise ValueError("Script conversion supports Meitei Mayek and Bengali script only.")
+        return value
+
 class MeiteiLanguageRequest(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
     task: str = "translate"
@@ -800,6 +812,43 @@ async def generate_image(payload: ImageRequest):
 @app.get("/api/admin/session")
 async def admin_session(user: str = Depends(require_admin)):
     return {"authenticated": True, "username": user}
+# Conservative character-level transliteration seed table. This is explicitly
+# experimental: Meitei/Bengali orthographies are not one-to-one, and the table
+# does not yet model context-sensitive vowel signs, conjuncts or dialect forms.
+MEITEI_TO_BENGALI = {
+    "ꯀ":"ক", "ꯁ":"স", "ꯂ":"ল", "ꯃ":"ম", "ꯄ":"প", "ꯅ":"ন",
+    "ꯆ":"চ", "ꯇ":"ত", "ꯈ":"খ", "ꯉ":"ঙ", "ꯊ":"থ", "ꯋ":"ৱ",
+    "ꯌ":"য", "ꯍ":"হ", "ꯎ":"উ", "ꯏ":"ই", "ꯐ":"ফ", "ꯑ":"অ",
+    "ꯒ":"গ", "ꯓ":"ঝ", "ꯔ":"র", "ꯕ":"ব", "ꯖ":"জ", "ꯗ":"দ",
+    "ꯘ":"ঘ", "ꯙ":"ধ", "ꯚ":"ভ",
+}
+BENGALI_TO_MEITEI = {value: key for key, value in MEITEI_TO_BENGALI.items()}
+
+def convert_meitei_script(text: str, source_script: str):
+    mapping = MEITEI_TO_BENGALI if source_script == "Meitei Mayek" else BENGALI_TO_MEITEI
+    output = []
+    unsupported = []
+    for char in text:
+        if char in mapping:
+            output.append(mapping[char])
+        else:
+            output.append(char)
+            if not char.isspace() and not char.isascii() and char not in unsupported:
+                unsupported.append(char)
+    return "".join(output), unsupported
+
+@app.post("/api/language/convert-script")
+async def meitei_convert_script(payload: MeiteiScriptConvertRequest):
+    result, unsupported = convert_meitei_script(payload.text, payload.source_script)
+    return {
+        "result": result,
+        "method": "experimental_character_mapping",
+        "source_script": payload.source_script,
+        "target_script": payload.target_script,
+        "unsupported_characters": unsupported,
+        "warning": "Experimental partial character mapping only. Vowel signs, final consonants, tone marks, conjuncts and context-sensitive orthography are not fully converted. Native-speaker validation is required; review before use."
+    }
+
 @app.get("/api/language/status")
 async def meitei_language_status():
     with db() as c:
@@ -811,7 +860,7 @@ async def meitei_language_status():
                     "sentence":counts.get("sentence",0),"total":sum(counts.values()),"reviewed":reviewed},
         "translation": "retrieval_plus_optional_local_model" if MIRA_MEITEI_MODEL else "retrieval_only",
         "dedicated_model_configured": bool(MIRA_MEITEI_MODEL),
-        "script_conversion": "not_yet_verified",
+        "script_conversion": "experimental_partial_character_mapping",
         "ocr": "configured_provider" if MIRA_OCR_URL else "not_configured",
         "native_speaker_evaluation": "not_completed"
     }
