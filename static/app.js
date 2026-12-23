@@ -141,7 +141,7 @@
       if (buffer.trim()) processEvent(buffer);
       if (!answer.trim()) throw new Error("The local model returned an empty response.");
       activeAnswer = answer;
-      waiting.remove(); c.messages.push({ role: "assistant", content: answer }); renderMessage("assistant", answer); persistActive();
+      waiting.remove(); c.messages.push({ role: "assistant", content: answer }); renderMessage("assistant", answer); persistActive(); window.dispatchEvent(new CustomEvent("mira:assistant-response", { detail: { text: answer } }));
     } catch (error) {
       if (error.name === "AbortError") {
         const partial = activeAnswer.trim(); waiting.remove();
@@ -150,6 +150,7 @@
       } else { waiting.remove(); const message = "Request failed: " + error.message; renderMessage("assistant", message); toast(error.message); }
     } finally { activeController = null; activeAnswer = ''; setBusy(false); promptEl.focus(); }
   }
+  window.MiraVoice = { send: (text) => sendMessage(text) };
   $("sendBtn").addEventListener("click", () => sendMessage(promptEl.value));
   $("stopBtn").addEventListener("click", () => { if (activeController) activeController.abort(); });
   $("conversationSearch").addEventListener("input", renderConversationList);

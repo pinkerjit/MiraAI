@@ -43,6 +43,13 @@ class MiraApiTests(unittest.TestCase):
         self.assertTrue(csrf)
         return {"X-CSRF-Token": csrf}
 
+    def test_voice_script_has_hands_free_conversation_controls(self):
+        response = self.client.get("/static/voice.js")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Voice conversation: Off", response.text)
+        self.assertIn("mira:assistant-response", response.text)
+        self.assertIn("window.MiraVoice.send", response.text)
+
     def test_home_and_static_assets_are_served(self):
         home = self.client.get("/")
         self.assertEqual(home.status_code, 200)

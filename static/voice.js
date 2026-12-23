@@ -6,6 +6,9 @@
   const mic = document.createElement("button");
   mic.type = "button"; mic.className = "mic-button"; mic.id = "miraMic";
   mic.textContent = "🎙"; mic.title = "Record speech and transcribe locally";
+  const voiceMode = document.createElement("button");
+  voiceMode.type = "button"; voiceMode.className = "mini-button"; voiceMode.id = "miraVoiceMode";
+  voiceMode.textContent = "Voice conversation: Off"; voiceMode.setAttribute("aria-pressed", "false");
   const hint = document.createElement("span");
   hint.className = "mic-hint"; hint.id = "miraMicHint";
   hint.textContent = "Voice stays on your computer";
@@ -22,10 +25,10 @@
   const stop = document.createElement("button");
   stop.type = "button"; stop.className = "mini-button voice-stop";
   stop.id = "miraStopVoice"; stop.textContent = "Stop voice"; stop.hidden = true;
-  composer.append(mic, voiceSelect, speed, stop, hint);
+  composer.append(mic, voiceSelect, speed, voiceMode, stop, hint);
 
   let recorder = null, chunks = [], stream = null, activeAudio = null, activeUrl = null, activeButton = null;
-  let activeUtterance = null, activeController = null;
+  let activeUtterance = null, activeController = null, conversationMode = false, autoStarting = false;
   const setHint = (value) => { hint.textContent = value; };
   const releaseAudio = () => {
     if (activeAudio) { activeAudio.pause(); activeAudio.src = ""; activeAudio = null; }
@@ -38,7 +41,74 @@
   };
   stop.addEventListener("click", () => { releaseAudio(); setHint("Voice stopped."); });
 
+  async function startRecording() {
+    if (!conversationMode || autoStarting || (recorder && recorder.state === "recording")) return;
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      setHint("This browser does not support recording."); conversationMode = false; updateVoiceMode(); return;
+    }
+    autoStarting = true;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!conversationMode) { stream.getTracks().forEach(track => track.stop()); return; }
+      const mime = MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" :
+        (MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "");
+      recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      chunks = [];
+      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+      recorder.onstop = async () => {
+        if (stream) { stream.getTracks().forEach(track => track.stop()); stream = null; }
+        const type = recorder.mimeType || "audio/webm";
+        const blob = new Blob(chunks, { type });
+        const ext = type.includes("mp4") ? "m4a" : type.includes("wav") ? "wav" : "webm";
+        const data = new FormData(); data.append("file", blob, "mira-recording." + ext);
+        const selected = $("language")?.value || "auto";
+        data.append("language", selected === "English" ? "en" : selected === "Hindi" ? "hi" : "auto");
+        try {
+          const response = await fetch("/api/voice/transcribe", { method: "POST", body: data });
+          const result = await response.json();
+          if (!response.ok) throw Error(result.detail || "Transcription failed.");
+          if (result.text) {
+            if (conversationMode && window.MiraVoice?.send) {
+              setHint("You said: " + result.text.slice(0, 90));
+              window.MiraVoice.send(result.text);
+            } else {
+              $("prompt").value = ($("prompt").value + " " + result.text).trim();
+              $("prompt").dispatchEvent(new Event("input")); $("prompt").focus();
+              setHint("Added transcription · " + (result.language || "detected"));
+            }
+          } else {
+            setHint("No speech detected. Listening again…");
+            if (conversationMode) startRecording();
+          }
+        } catch (error) { setHint(error.message); if (conversationMode) setTimeout(startRecording, 1200); }
+      };
+      recorder.start(); mic.classList.add("listening"); mic.textContent = "■";
+      setHint("Listening… tap ■ to finish your turn");
+    } catch (error) {
+      setHint(error.name === "NotAllowedError" ? "Allow microphone access to use voice conversation." : error.message);
+      conversationMode = false; updateVoiceMode();
+    } finally { autoStarting = false; }
+  }
+  function updateVoiceMode() {
+    voiceMode.textContent = "Voice conversation: " + (conversationMode ? "On" : "Off");
+    voiceMode.setAttribute("aria-pressed", String(conversationMode));
+    voiceMode.classList.toggle("active", conversationMode);
+  }
+  voiceMode.addEventListener("click", () => {
+    conversationMode = !conversationMode; updateVoiceMode();
+    if (conversationMode) { setHint("Starting voice conversation…"); startRecording(); }
+    else {
+      if (recorder && recorder.state === "recording") recorder.stop();
+      mic.classList.remove("listening"); mic.textContent = "🎙";
+      releaseAudio(); setHint("Voice conversation stopped.");
+    }
+  });
   mic.addEventListener("click", async () => {
+    if (conversationMode) {
+      if (recorder && recorder.state === "recording") { recorder.stop(); mic.classList.remove("listening"); mic.textContent = "🎙"; setHint("Processing your turn…"); }
+      else startRecording();
+      return;
+    }
     if (recorder && recorder.state === "recording") {
       recorder.stop(); mic.classList.remove("listening"); mic.textContent = "🎙";
       setHint("Transcribing locally…"); return;
@@ -88,7 +158,7 @@
     const selected = voiceSelect.dataset.voiceURI;
     utterance.voice = voices.find((voice) => voice.voiceURI === selected) || null;
     utterance.rate = Number(speed.value);
-    utterance.onend = () => { activeUtterance = null; stop.hidden = true; button.disabled = false; button.textContent = "🔊 Listen"; setHint("Voice finished."); };
+    utterance.onend = () => { activeUtterance = null; stop.hidden = true; button.disabled = false; button.textContent = "🔊 Listen"; setHint("Voice finished."); if (conversationMode) setTimeout(startRecording, 350); };
     utterance.onerror = () => { activeUtterance = null; stop.hidden = true; button.disabled = false; button.textContent = "🔊 Listen"; setHint("Device voice playback failed."); };
     activeUtterance = utterance; stop.hidden = false;
     button.disabled = false; button.textContent = "Speaking…";
@@ -124,7 +194,7 @@
       activeAudio.playbackRate = Number(speed.value);
       activeAudio.onended = () => {
         releaseAudio(); button.disabled = false; button.textContent = "🔊 Listen";
-        setHint("Voice finished.");
+        setHint("Voice finished."); if (conversationMode) setTimeout(startRecording, 350);
       };
       await activeAudio.play();
       button.disabled = false; button.textContent = "Playing…";
@@ -135,6 +205,12 @@
     }
   });
 
+  window.addEventListener("mira:assistant-response", (event) => {
+    if (!conversationMode || !event.detail?.text) return;
+    const buttons = document.querySelectorAll(".mira-speak");
+    const button = buttons[buttons.length - 1];
+    if (button) button.click(); else setTimeout(startRecording, 500);
+  });
   if ("speechSynthesis" in window) {
     const refreshVoices = () => {
       const current = voiceSelect.dataset.voiceURI || "";
