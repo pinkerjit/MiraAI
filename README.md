@@ -90,3 +90,7 @@ The admin workspace now includes a batch importer and browser for 10,000 words, 
 ### Import real Meitei datasets
 
 Use [MEITEI_DATASET_IMPORT.md](MEITEI_DATASET_IMPORT.md) and run `python scripts/prepare_meitei_datasets.py` on the Mira host after accepting the Hugging Face dataset access conditions. The script prepares 10,000 word, phrase and sentence JSON records with source/license metadata for the admin importer. The UKC word data is CC BY-NC-SA 4.0 (non-commercial); keep it out of commercial releases unless separately licensed. Generated data files remain local under `data/imported/`.
+
+## Final feature integration plan
+
+The complete staged feature inventory is maintained in [FINAL_FEATURE_PLAN.md](FINAL_FEATURE_PLAN.md). This is a delivery plan, not a claim that every listed capability is implemented. Features are marked by status and must pass their acceptance checks before being described as available.
