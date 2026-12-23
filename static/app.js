@@ -166,7 +166,7 @@
     } catch { $("statusText").textContent = "Backend unavailable"; }
   }
   async function loadModels() { try { const response = await fetch("/api/models"); const data = await response.json(); const select = $("modelSelect"); select.replaceChildren(); const models = data.models || []; (models.length ? models : [data.default || ""]).forEach(name => { const option = document.createElement("option"); option.value = name; option.textContent = name || "Default model"; select.append(option); }); if (data.default) select.value = data.default; } catch { const option = document.createElement("option"); option.value = ""; option.textContent = "Default model"; $("modelSelect").append(option); } }
-  function regenerateLast() { const c = current(); if (!c || busy) return; const index = c.messages.map(m => m.role).lastIndexOf("user"); if (index < 0) return; const prompt = c.messages[index].content; c.messages = c.messages.slice(0, index + 1); persistActive(); showActive(); sendMessage(prompt); }
+  function regenerateLast() { const c = current(); if (!c || busy) return; const index = c.messages.map(m => m.role).lastIndexOf("user"); if (index < 0) return; const prompt = c.messages[index].content; editingIndex = index; sendMessage(prompt); }
   load(); loadModels(); checkStatus();
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 })();
