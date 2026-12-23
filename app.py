@@ -59,6 +59,7 @@ MIRA_RATE_LIMITS = {
     "/api/voice/speak": (int(os.getenv("MIRA_SPEAK_LIMIT", "20")), 60),
     "/api/language/ocr": (int(os.getenv("MIRA_OCR_LIMIT", "5")), 60),
     "/api/language/ocr/full-page": (int(os.getenv("MIRA_OCR_FULL_PAGE_LIMIT", "2")), 60),
+    "/api/language/ocr/pdf": (int(os.getenv("MIRA_OCR_PDF_LIMIT", "1")), 60),
     "/api/auth/register": (int(os.getenv("MIRA_AUTH_REGISTER_LIMIT", "5")), 60),
     "/api/auth/login": (int(os.getenv("MIRA_AUTH_LOGIN_LIMIT", "5")), 60),
     "/api/auth/password/forgot": (int(os.getenv("MIRA_AUTH_RECOVERY_LIMIT", "3")), 60),
@@ -1058,6 +1059,102 @@ async def meitei_ocr_full_page(file: UploadFile = File(...), script: str = Form(
         raise HTTPException(413, str(exc))
     except Exception:
         raise HTTPException(502, "Full-page OCR could not process this image. Check optional model installation and image quality.")
+
+
+def _ne_ocr_pdf_predict(raw: bytes) -> dict:
+    """Render a bounded PDF page-by-page and run the full-page OCR pipeline."""
+    try:
+        import pypdfium2 as pdfium
+    except ImportError as exc:
+        raise RuntimeError("PDF OCR dependency is missing. Install requirements-ocr.txt on the Mira host.") from exc
+
+    try:
+        document = pdfium.PdfDocument(raw)
+    except Exception as exc:
+        raise ValueError("The uploaded file is not a readable PDF.") from exc
+    page_results = []
+    try:
+        page_count = len(document)
+        if page_count < 1:
+            raise ValueError("The PDF contains no pages.")
+        if page_count > 10:
+            raise ValueError("PDFs are limited to 10 pages per request.")
+        for index in range(page_count):
+            page = document[index]
+            try:
+                page_width, page_height = page.get_size()
+                scale = 1.5
+                if page_width * scale * page_height * scale > 40000000:
+                    scale = (40000000 / (page_width * page_height)) ** 0.5 * 0.95
+                if scale < 0.5:
+                    raise ValueError("A PDF page is too large to render safely.")
+                bitmap = page.render(scale=scale)
+                image = bitmap.to_pil().convert("RGB")
+                buffer = io.BytesIO()
+                image.save(buffer, format="PNG")
+                result = _ne_ocr_full_page_predict(buffer.getvalue())
+                page_results.append({
+                    "page": index + 1,
+                    "text": result.get("text", ""),
+                    "lines": result.get("lines", []),
+                    "detected_words": result.get("detected_words", 0),
+                    "recognised_words": result.get("recognised_words", 0),
+                    "width": image.width,
+                    "height": image.height,
+                })
+                bitmap.close()
+            finally:
+                page.close()
+    finally:
+        document.close()
+
+    combined = []
+    for result in page_results:
+        combined.append(f"--- Page {result['page']} ---")
+        combined.append(result["text"])
+    return {
+        "text": "\n\n".join(combined),
+        "pages": page_results,
+        "page_count": len(page_results),
+        "detected_words": sum(page["detected_words"] for page in page_results),
+        "recognised_words": sum(page["recognised_words"] for page in page_results),
+    }
+
+
+@app.post("/api/language/ocr/pdf")
+async def meitei_ocr_pdf(file: UploadFile = File(...), script: str = Form("auto")):
+    if file.content_type != "application/pdf":
+        raise HTTPException(415, "Upload a PDF document.")
+    if script not in {"auto", "Meitei Mayek", "Bengali script"}:
+        raise HTTPException(422, "Unsupported OCR script selection.")
+    raw = await file.read(10 * 1024 * 1024 + 1)
+    if not raw or len(raw) > 10 * 1024 * 1024:
+        raise HTTPException(413, "PDF must be between 1 byte and 10 MB.")
+    if not raw.lstrip().startswith(b"%PDF-"):
+        raise HTTPException(415, "The uploaded file does not have a valid PDF signature.")
+    if MIRA_OCR_PROVIDER != "ne-ocr":
+        raise HTTPException(503, "Set MIRA_OCR_PROVIDER=ne-ocr and install requirements-ocr.txt to enable PDF OCR.")
+    try:
+        async with _ne_ocr_lock:
+            result = await asyncio.wait_for(asyncio.to_thread(_ne_ocr_pdf_predict, raw), timeout=600.0)
+        if not result["recognised_words"]:
+            raise HTTPException(422, "No text was recognised in this PDF. Try a clearer scanned document.")
+        return {
+            **result,
+            "script": script,
+            "provider": "PDFium + docTR DBNet + MWirelabs/ne-ocr",
+            "warning": "Experimental PDF OCR. Each page is rendered and scanned independently. Reading order, columns and Meitei recognition may be imperfect. Review all output with a fluent Meitei reader. The PDF is processed in memory and is not saved by Mira."
+        }
+    except HTTPException:
+        raise
+    except asyncio.TimeoutError:
+        raise HTTPException(504, "PDF OCR timed out. Try fewer or lower-resolution pages.")
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except Exception:
+        raise HTTPException(502, "PDF OCR could not process this document. Check the PDF and optional model installation.")
 
 @app.get("/api/language/status")
 async def meitei_language_status():

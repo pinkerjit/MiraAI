@@ -254,6 +254,40 @@ class MiraApiTests(unittest.TestCase):
             data={"script":"auto"})
         self.assertEqual(response.status_code, 415)
 
+    def test_meitei_pdf_ocr_returns_page_results(self):
+        fake = {
+            "text": "--- Page 1 ---\\nꯃꯤꯇꯩ",
+            "pages": [{"page": 1, "text": "ꯃꯤꯇꯩ", "lines": ["ꯃꯤꯇꯩ"],
+                      "detected_words": 1, "recognised_words": 1, "width": 900, "height": 1200}],
+            "page_count": 1,
+            "detected_words": 1,
+            "recognised_words": 1,
+        }
+        with (patch.object(mira, "MIRA_OCR_PROVIDER", "ne-ocr"),
+              patch.object(mira, "_ne_ocr_pdf_predict", return_value=fake)):
+            response = self.client.post("/api/language/ocr/pdf",
+                files={"file":("scan.pdf",b"%PDF-1.7 mock","application/pdf")},
+                data={"script":"Meitei Mayek"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["page_count"], 1)
+        self.assertEqual(response.json()["pages"][0]["text"], "ꯃꯤꯇꯩ")
+        self.assertIn("PDFium", response.json()["provider"])
+        self.assertIn("Experimental PDF OCR", response.json()["warning"])
+
+    def test_meitei_pdf_ocr_rejects_invalid_signature(self):
+        with patch.object(mira, "MIRA_OCR_PROVIDER", "ne-ocr"):
+            response = self.client.post("/api/language/ocr/pdf",
+                files={"file":("scan.pdf",b"not a pdf","application/pdf")},
+                data={"script":"auto"})
+        self.assertEqual(response.status_code, 415)
+
+    def test_meitei_pdf_ocr_requires_local_provider(self):
+        with patch.object(mira, "MIRA_OCR_PROVIDER", "external"):
+            response = self.client.post("/api/language/ocr/pdf",
+                files={"file":("scan.pdf",b"%PDF-1.7 mock","application/pdf")},
+                data={"script":"auto"})
+        self.assertEqual(response.status_code, 503)
+
     def test_meitei_ocr_requires_configured_provider(self):
         with (patch.object(mira, "MIRA_OCR_PROVIDER", "external"), patch.object(mira, "MIRA_OCR_URL", "")):
             response = self.client.post("/api/language/ocr",
