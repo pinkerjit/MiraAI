@@ -171,3 +171,8 @@ Mira includes an optional local integration for the Apache-2.0 [AI4Bharat Indic 
 This model is gated on Hugging Face: the server operator must sign in, accept the model's access conditions and provide a Hugging Face token in the server environment if required. Install the optional, large dependencies with pip install -r requirements-tts.txt, set MIRA_PARLER_MODEL=ai4bharat/indic-parler-tts, and select the Parler voice in the UI. The first use downloads model weights; subsequent use can work offline from cache. CPU inference may be slow and memory-intensive; a compatible GPU is recommended.
 
 **Quality boundary:** Manipuri is listed as supported, but this does not prove accurate Meitei Mayek grapheme-to-speech behavior or native-speaker quality. Validate with fluent Meitei speakers before relying on it. Do not use non-commercial speech datasets in Mira's commercial build. This integration does not train a new voice or clone a user's voice.
+
+ 
+### Meitei pronunciation evaluation lab
+
+The admin Voice lab can generate an Indic Parler-TTS Meitei sample, play it back, and collect 1–5 ratings for intelligibility, pronunciation and naturalness. Reviewers may use a pseudonymous reviewer code. Saving a rating requires explicit consent. Mira stores the sample text and ratings, never the microphone recording or generated audio. Evaluation records are admin-only and are not automatically used to train a model. Collect a diverse set of native-speaker ratings before drawing conclusions about quality.

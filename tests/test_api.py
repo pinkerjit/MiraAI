@@ -90,6 +90,34 @@ class MiraApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["provider"], "shruti")
 
+    def test_voice_evaluation_requires_admin_session(self):
+        response = self.client.get("/api/admin/voice-evaluations")
+        self.assertEqual(response.status_code, 401)
+
+    def test_voice_evaluation_requires_explicit_consent(self):
+        headers = self.admin_headers()
+        response = self.client.post("/api/admin/voice-evaluations", headers=headers, json={
+            "sample_text": "ꯃꯤꯇꯩ", "speaker_profile": "Laishram",
+            "intelligibility": 5, "pronunciation": 4, "naturalness": 4,
+            "consent": False
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("consent", response.json()["detail"])
+
+    def test_voice_evaluation_saves_ratings_with_consent(self):
+        headers = self.admin_headers()
+        response = self.client.post("/api/admin/voice-evaluations", headers=headers, json={
+            "sample_text": "ꯃꯤꯇꯩ", "speaker_profile": "Ranjit",
+            "intelligibility": 5, "pronunciation": 4, "naturalness": 3,
+            "reviewer_code": "speaker-reviewer-01", "notes": "Clear sample",
+            "consent": True
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["pronunciation"], 4)
+        self.assertEqual(response.json()["consent"], 1)
+        listed = self.client.get("/api/admin/voice-evaluations")
+        self.assertEqual(len(listed.json()), 1)
+
     def test_meitei_parler_tts_requires_meitei_language(self):
         response = self.client.post("/api/voice/speak", json={
             "text": "ꯃꯤꯇꯩ", "provider": "parler", "language": "auto"
