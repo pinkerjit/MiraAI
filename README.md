@@ -74,3 +74,8 @@ Run Ollama separately and set `OLLAMA_BASE_URL` to its local address. For Docker
 ## Product roadmap and funding
 
 See [ROADMAP.md](ROADMAP.md) for the planned security, subscriptions, sponsorship and community-funding work. Payments and subscriptions are **not enabled** in this local-first starter. Do not collect payment details until account security, privacy terms, tax/compliance requirements and a verified payment provider are in place.
+
+
+## 30,000-entry Meitei dataset
+
+The admin workspace now includes a batch importer and browser for 10,000 words, 10,000 phrases and 10,000 sentences. The database starts empty; source data must be imported with provenance and license metadata, then reviewed by fluent speakers. See [DATASET_SOURCES.md](DATASET_SOURCES.md) for candidate datasets, licensing restrictions and the import format.
