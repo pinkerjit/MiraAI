@@ -12,13 +12,20 @@ Mira's premium responsive glass UI and application architecture are documented i
 - **Speech-to-text:** faster-whisper, loaded locally on first use.
 - **Text-to-speech:** Piper with a downloaded local ONNX voice.
 - **Backend and data:** FastAPI + SQLite.
-- **Clients:** responsive ChatGPT-style web app / installable iPhone PWA and a private admin workspace.
+- **Clients:** responsive web app/PWA, native iOS SwiftUI starter, native Android Kotlin/Jetpack Compose starter, and private admin workspace.
 
 The public chat and admin voice lab both include microphone transcription and local voice playback. Audio is processed by your computer's local model services; recordings are not retained by Mira after transcription. The app does not upload audio to an AI cloud provider.
 
-## Computer + iPhone architecture
+## Web, iOS and Android architecture
 
-The computer is the local inference server. Your iPhone 16 connects to it over your trusted home Wi-Fi and uses its local chat/STT/TTS models. The iPhone browser does not run Ollama itself. This is not an internet-hosted server: do not port-forward the app or Ollama ports. A separate on-device iOS model build would be a later project.
+The computer or configured server is the inference host. The web PWA, native iOS starter and native Android starter are clients that connect to Mira's FastAPI API over HTTPS. Neither mobile client currently runs Ollama or a language model on the phone. For a private LAN setup, connect devices only over trusted Wi-Fi and configure HTTPS certificates appropriately. This repository does not yet represent a public cloud deployment.
+
+## Native mobile clients
+
+- **Android:** Kotlin + Jetpack Compose starter in [android/](android/). It supports HTTPS chat with `POST /api/chat` and keeps a limited local chat history. See [android/README.md](android/README.md).
+- **iOS:** SwiftUI starter in [ios/MiraAI/](ios/MiraAI/). It supports HTTPS chat with `POST /api/chat`. See [ios/MiraAI/README.md](ios/MiraAI/README.md).
+- Both are client shells. Account login, cross-device sync, native voice, push notifications, offline inference and store distribution are not complete.
+- Android debug APK compilation is covered by GitHub Actions. CI compilation is not the same as physical-device testing or Play Store release.
 
 ## Quick start
 
@@ -70,10 +77,10 @@ Run Ollama separately and set `OLLAMA_BASE_URL` to its local address. For Docker
 
 ## Current limitations
 
-- This is a local-first computer-hosted build, not yet a standalone iOS app with all models installed inside the iPhone.
+- This is a local-first computer/server-hosted build, not an on-device AI model for iOS or Android.
 - Safari microphone access on a private LAN may require HTTPS / a trusted certificate. Text chat works without microphone permission.
 - The starter TTS voice is English. Manipuri voices and high-quality Meitei STT require language-specific models/datasets.
-- API rate limits and baseline security headers are included. Limits are per-process and are not a substitute for a shared limiter in a multi-worker/public deployment. Basic HTTP authentication is still a starter admin gate. Before exposing Mira beyond a trusted LAN, add stronger session-based auth, CSRF protection, persistent audit logs, shared rate limiting, monitoring and a security review.
+- API rate limits and baseline security headers are included. Limits are per-process and are not a substitute for a shared limiter in a multi-worker/public deployment. Account registration/login and per-process auth rate limits are included; basic HTTP authentication is still the starter admin gate. Before exposing Mira beyond a trusted LAN, add stronger session-based auth, CSRF protection, persistent audit logs, shared rate limiting, monitoring and a security review.
 - Do not import this local stack into a cloud-only builder if the goal is fully offline operation.
 
 
@@ -120,3 +127,8 @@ These integrations are opt-in and are not currently deployed or live-tested. Onl
 The current MIT parallel dataset supports Meitei Mayek and English only. The separate MWirelabs monolingual corpus is Bengali-script Meitei under CC BY-SA 4.0 and contains no English parallel text, so it cannot by itself power Bengali-to-English translation. Romanized Manipuri needs its own reviewed parallel data. No verified script-conversion mapping, production Meitei OCR pipeline, trained dedicated model, or native-speaker benchmark is bundled yet. Do not describe those features as complete.
 
 The current 30,000 target is not a claim of 30,000 imported or reviewed records. The existing preparation script creates 20,000 phrase/sentence examples from the MIT parallel corpus (10,000 each); it does not create a 10,000-word lexicon. The separate Bengali-script corpus importer can import source sentences with CC BY-SA attribution, but it does not provide English translations. Check live `/api/language/status` after imports to see the real counts.
+
+
+## Android build and mobile status
+
+The native Android starter lives in `android/` and its debug APK compile is checked by [Android build workflow](.github/workflows/android-build.yml). The native iOS starter lives in `ios/MiraAI/`. Neither client has yet been validated on a physical device or released through an app store. See [ANDROID_APP.md](ANDROID_APP.md) and [VOICE_PRODUCTIVITY_CLOUD_ROADMAP.md](VOICE_PRODUCTIVITY_CLOUD_ROADMAP.md) for current boundaries and next steps.
