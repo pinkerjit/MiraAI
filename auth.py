@@ -1,6 +1,7 @@
-import os, sqlite3, secrets, hashlib, hmac, json, base64, re
+import os, sqlite3, secrets, hashlib, hmac, json, base64, re, smtplib, logging
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from fastapi import APIRouter, HTTPException, Request, Response, Depends, UploadFile, File
 from pydantic import BaseModel, Field, field_validator
 
@@ -26,6 +27,12 @@ def connect():
       id TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       title TEXT NOT NULL DEFAULT 'New conversation', messages_json TEXT NOT NULL DEFAULT '[]',
       updated_at TEXT NOT NULL, PRIMARY KEY(id,user_id))""")
+    c.execute("""CREATE TABLE IF NOT EXISTS password_reset_tokens(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
     c.commit()
     return c
 
@@ -228,6 +235,112 @@ def change_password(payload: dict, user=Depends(current_user)):
     finally: c.close()
     return {"changed": True, "other_sessions_revoked": True}
 
+class ForgotPassword(BaseModel):
+    email: str = Field(min_length=5, max_length=254)
+
+class ResetPassword(BaseModel):
+    token: str = Field(min_length=32, max_length=200)
+    new_password: str = Field(min_length=12, max_length=128)
+    @field_validator("new_password")
+    @classmethod
+    def strong_reset_password(cls, value):
+        if not any(x.isalpha() for x in value) or not any(x.isdigit() for x in value):
+            raise ValueError("Password must include letters and numbers.")
+        return value
+
+
+def _send_password_reset_email(recipient: str, token: str):
+    host = os.getenv("MIRA_SMTP_HOST", "").strip()
+    sender = os.getenv("MIRA_SMTP_FROM", "").strip()
+    base_url = os.getenv("MIRA_PUBLIC_BASE_URL", "").strip().rstrip("/")
+    if not host or not sender or not base_url:
+        raise RuntimeError("Password recovery mail settings are incomplete.")
+    port = int(os.getenv("MIRA_SMTP_PORT", "587"))
+    username = os.getenv("MIRA_SMTP_USERNAME", "")
+    password = os.getenv("MIRA_SMTP_PASSWORD", "")
+    use_ssl = os.getenv("MIRA_SMTP_SSL", "false").lower() == "true"
+    use_starttls = os.getenv("MIRA_SMTP_STARTTLS", "true").lower() == "true"
+    link = base_url + "/reset-password?token=" + token
+    message = EmailMessage()
+    message["Subject"] = "Reset your Mira AI password"
+    message["From"] = sender
+    message["To"] = recipient
+    message.set_content(
+        "A password reset was requested for your Mira AI account.\n\n"
+        "Open this one-time link within 30 minutes:\n" + link +
+        "\n\nIf you did not request this, you can ignore this email."
+    )
+    timeout = float(os.getenv("MIRA_SMTP_TIMEOUT", "10"))
+    if use_ssl:
+        with smtplib.SMTP_SSL(host, port, timeout=timeout) as smtp:
+            if username:
+                smtp.login(username, password)
+            smtp.send_message(message)
+    else:
+        with smtplib.SMTP(host, port, timeout=timeout) as smtp:
+            smtp.ehlo()
+            if use_starttls:
+                smtp.starttls()
+                smtp.ehlo()
+            if username:
+                smtp.login(username, password)
+            smtp.send_message(message)
+
+
 @router.post("/password/forgot")
-def forgot_password():
-    raise HTTPException(503, "Email password recovery is disabled until an SMTP or transactional email provider is configured. No reset token was issued.")
+def forgot_password(payload: ForgotPassword):
+    email = payload.email.strip().lower()
+    # Validate provider configuration before account lookup to avoid account enumeration.
+    if not os.getenv("MIRA_SMTP_HOST", "").strip() or not os.getenv("MIRA_SMTP_FROM", "").strip() or not os.getenv("MIRA_PUBLIC_BASE_URL", "").strip():
+        raise HTTPException(503, "Password recovery email is not configured on this Mira server.")
+    c = connect()
+    raw_token = secrets.token_urlsafe(48)
+    token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+    try:
+        c.execute("DELETE FROM password_reset_tokens WHERE expires_at<=?", (datetime.now(timezone.utc).isoformat(),))
+        row = c.execute("SELECT id FROM users WHERE email=? COLLATE NOCASE", (email,)).fetchone()
+        if row:
+            c.execute("DELETE FROM password_reset_tokens WHERE user_id=?", (row["id"],))
+            expiry = (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat()
+            c.execute("INSERT INTO password_reset_tokens(user_id,token_hash,expires_at) VALUES(?,?,?)",
+                      (row["id"], token_hash, expiry))
+        c.commit()
+    finally:
+        c.close()
+    if row:
+        try:
+            _send_password_reset_email(email, raw_token)
+        except Exception:
+            # Never log the reset token or recipient. The response remains generic
+            # so callers cannot determine whether an account exists.
+            logging.getLogger("mira.auth").exception("Password reset email delivery failed.")
+            c = connect()
+            try:
+                c.execute("DELETE FROM password_reset_tokens WHERE token_hash=?", (token_hash,))
+                c.commit()
+            finally:
+                c.close()
+    return {"message": "If an account exists for that email, password reset instructions will be sent."}
+
+
+@router.post("/password/reset")
+def reset_password(payload: ResetPassword):
+    token_hash = hashlib.sha256(payload.token.encode()).hexdigest()
+    now = datetime.now(timezone.utc).isoformat()
+    c = connect()
+    try:
+        c.execute("BEGIN IMMEDIATE")
+        row = c.execute("""SELECT user_id FROM password_reset_tokens
+          WHERE token_hash=? AND expires_at>?""", (token_hash, now)).fetchone()
+        if not row:
+            c.rollback()
+            raise HTTPException(400, "This password reset link is invalid or expired. Request a new one.")
+        user_id = row["user_id"]
+        c.execute("UPDATE users SET password_hash=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                  (hash_password(payload.new_password), user_id))
+        c.execute("DELETE FROM password_reset_tokens WHERE user_id=?", (user_id,))
+        c.execute("DELETE FROM user_sessions WHERE user_id=?", (user_id,))
+        c.commit()
+    finally:
+        c.close()
+    return {"password_reset": True, "sessions_revoked": True}
