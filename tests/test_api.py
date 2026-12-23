@@ -22,6 +22,8 @@ class MiraApiTests(unittest.TestCase):
         self.auth_db_patch.start()
         self.user_patch.start()
         self.password_patch.start()
+        # The in-memory limiter is process-global; isolate each test client.
+        mira._rate_buckets.clear()
         self.client = TestClient(mira.app)
 
     def tearDown(self):
@@ -179,6 +181,20 @@ class MiraApiTests(unittest.TestCase):
         self.client.post("/api/auth/logout", headers={"X-CSRF-Token":csrf})
         self.client.post("/api/auth/register", json={"email":"two@example.com","password":"another-password-1234","display_name":"Two"})
         self.assertEqual(self.client.get("/api/auth/conversations").json(), [])
+
+    def test_auth_registration_rate_limit_returns_retry_after(self):
+        body = {"email": "limit@example.com", "password": "long-password-12345", "display_name": "Limit"}
+        with patch.dict(mira.MIRA_RATE_LIMITS, {"/api/auth/register": (1, 60)}):
+            first = self.client.post("/api/auth/register", json=body)
+            self.assertEqual(first.status_code, 200)
+            csrf = self.client.cookies.get("mira_csrf")
+            second = self.client.post(
+                "/api/auth/register",
+                json={"email": "limit2@example.com", "password": "long-password-12345", "display_name": "Limit Two"},
+                headers={"X-CSRF-Token": csrf},
+            )
+        self.assertEqual(second.status_code, 429)
+        self.assertIn("Retry-After", second.headers)
 
     def test_account_password_policy_and_duplicate_registration(self):
         weak = self.client.post("/api/auth/register", json={"email":"weak@example.com","password":"short","display_name":"Weak"})
