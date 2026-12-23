@@ -22,6 +22,10 @@ Mira's policy is to use only resources with a clear license that permits commerc
 - [Manipuri TTS Romanized dataset](https://huggingface.co/datasets/DayanandaThokchom/TTS-dataset-Manipur-latin): dataset card says MIT, but access is gated and the available card does not establish sufficient speaker/audio consent provenance. Hold audio import until those rights are clarified.
 - OCR and multimodal repositories without a verified license and data provenance are not imported.
 
+## Word lexicon intake
+
+The repository includes `scripts/validate_meitei_lexicon.py` to validate human-curated word CSV files. It keeps Meitei Mayek, Bengali-script and Romanized entries distinct, checks that the script label matches the Unicode content, requires HTTPS source attribution and an approved commercial-use license, rejects duplicates, and separates CC BY-SA output from other approved licenses. It does not generate dictionary entries from corpus tokens.
+
 ## Script and quality safeguards
 
 - Keep Meitei Mayek, Bengali script and Romanized text separately labelled; never silently transliterate or merge them.
