@@ -1,0 +1,17 @@
+{
+  "name": "Mira AI",
+  "short_name": "Mira",
+  "description": "Your multilingual AI voice and chat companion.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#101018",
+  "theme_color": "#101018",
+  "icons": [
+    {
+      "src": "/static/mira.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
