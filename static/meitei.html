@@ -32,6 +32,8 @@
 <div class="lab-actions"><button id="ocrRun" type="button">Extract cropped text</button><button id="ocrFullPage" class="secondary" type="button">Scan full page</button><button id="ocrPdf" class="secondary" type="button">Scan PDF</button></div>
 <label for="ocrResult">Recognised text · editable for correction</label><textarea id="ocrResult" maxlength="12000" placeholder="OCR text will appear here…"></textarea>
 <p class="notice" id="ocrNotice"></p>
-<div class="lab-actions"><button id="ocrUse" class="secondary" type="button">Send text to translator</button></div></section>
+<div class="lab-actions"><button id="ocrReset" class="secondary" type="button">Restore original OCR</button><button id="ocrCompare" class="secondary" type="button">Compare with original</button><button id="ocrDownload" class="secondary" type="button">Download reviewed text</button><button id="ocrUse" class="secondary" type="button">Send reviewed text to translator</button></div>
+<p class="notice" id="ocrReviewStatus" aria-live="polite">No OCR result yet. Original recognition will be preserved when a scan completes.</p>
+<section id="ocrComparison" hidden><h3>Original OCR</h3><pre id="ocrOriginal" class="result"></pre><h3>Reviewed text</h3><pre id="ocrReviewed" class="result"></pre></section></section>
 <section class="lab-card"><h2>Capability status</h2><div id="capabilities"><p class="muted">Loading…</p></div><p class="notice">Machine-generated suggestions are not native-speaker verified. Exact corpus matches include their source, license and review status. This lab does not pretend unsupported script conversions or OCR are available.</p></section>
 </main><script src="/static/meitei.js" defer></script></body></html>
