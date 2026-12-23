@@ -1,4 +1,5 @@
-import os, base64, sqlite3, hmac, tempfile, subprocess, shutil, asyncio
+import os, base64, sqlite3, hmac, tempfile, subprocess, shutil, asyncio, time, math
+from collections import defaultdict, deque
 from pathlib import Path
 from contextlib import contextmanager
 
@@ -27,6 +28,54 @@ ADMIN_USERNAME = os.getenv("MIRA_ADMIN_USERNAME", "").strip()
 ADMIN_PASSWORD = os.getenv("MIRA_ADMIN_PASSWORD", "")
 app = FastAPI(title="Mira AI Local", version="5.0.0")
 security = HTTPBasic()
+
+# Lightweight per-process abuse protection. For multi-worker or public deployments,
+# replace this with a shared Redis-backed limiter at the reverse proxy/API gateway.
+MIRA_RATE_LIMITS = {
+    "/api/chat": (int(os.getenv("MIRA_CHAT_LIMIT", "10")), 60),
+    "/api/voice/transcribe": (int(os.getenv("MIRA_TRANSCRIBE_LIMIT", "5")), 60),
+    "/api/voice/speak": (int(os.getenv("MIRA_SPEAK_LIMIT", "20")), 60),
+}
+_rate_buckets = defaultdict(deque)
+_rate_lock = asyncio.Lock()
+
+@app.middleware("http")
+async def security_and_rate_limit(request, call_next):
+    path = request.url.path
+    limit_config = MIRA_RATE_LIMITS.get(path)
+    if path.startswith("/api/admin"):
+        limit_config = (int(os.getenv("MIRA_ADMIN_API_LIMIT", "60")), 60)
+
+    if limit_config:
+        limit, window = limit_config
+        # Use the direct peer address. Do not trust X-Forwarded-For unless a
+        # trusted reverse-proxy configuration is explicitly added.
+        peer = request.client.host if request.client else "unknown"
+        bucket_key = f"{peer}:{path}"
+        now = time.monotonic()
+        async with _rate_lock:
+            bucket = _rate_buckets[bucket_key]
+            while bucket and now - bucket[0] >= window:
+                bucket.popleft()
+            if len(bucket) >= max(1, limit):
+                retry_after = max(1, math.ceil(window - (now - bucket[0])))
+                response = JSONResponse(
+                    {"detail": "Too many requests. Please wait and try again."},
+                    status_code=429,
+                    headers={"Retry-After": str(retry_after)},
+                )
+            else:
+                bucket.append(now)
+                response = await call_next(request)
+    else:
+        response = await call_next(request)
+
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=()"
+    response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    return response
 
 @contextmanager
 def db():
