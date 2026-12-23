@@ -21,8 +21,12 @@ A Gradle wrapper is not included in this starter; Android Studio can import the 
 
 ## Important limitations
 - This is a native Android **client**, not an on-device LLM. The Mira backend and Ollama model must be running on a reachable computer/server.
-- No APK has been built or device-tested in this repository change.
+- The Android debug APK has been compiled successfully by the repository's GitHub Actions workflow; no physical-device test or Play Store release has been completed.
 - No account login/session integration, cross-device sync, voice controls, push notifications, offline model, or Play Store packaging is included yet.
 - Conversation history is stored in app preferences on this device. Do not treat it as encrypted cloud backup.
-- The client requires HTTPS and does not support self-signed certificates unless the Android device trusts the issuing certificate.
+- The client requires HTTPS and uses the Android platform trust store. A private Caddy certificate must be installed and trusted on the device before connecting.
 - Do not expose Ollama directly to the internet.
+
+## iOS counterpart
+
+Mira also has a native SwiftUI starter in [ios/MiraAI/](../ios/MiraAI/). Both clients currently use the same `/api/chat` backend and remain API clients rather than on-device AI runtimes.

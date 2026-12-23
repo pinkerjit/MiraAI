@@ -17,9 +17,10 @@ This roadmap separates features that can be safely built into the local-first ap
   - Chat: 10 requests per minute.
   - Speech transcription: 5 requests per minute.
   - Speech generation: 20 requests per minute.
+  - Registration: 5 requests per minute; login: 5 per minute; password recovery: 3 per minute.
   - Admin API: 60 requests per minute.
 - HTTP security headers: content-type sniffing protection, frame denial, referrer policy, camera/microphone permission policy and same-origin resource policy.
-- Rate limits can be adjusted with `MIRA_CHAT_LIMIT`, `MIRA_TRANSCRIBE_LIMIT`, `MIRA_SPEAK_LIMIT` and `MIRA_ADMIN_API_LIMIT`.
+- Rate limits can be adjusted with `MIRA_CHAT_LIMIT`, `MIRA_TRANSCRIBE_LIMIT`, `MIRA_SPEAK_LIMIT`, `MIRA_ADMIN_API_LIMIT`, `MIRA_AUTH_REGISTER_LIMIT`, `MIRA_AUTH_LOGIN_LIMIT` and `MIRA_AUTH_RECOVERY_LIMIT`.
 
 ### Next security work
 - Replace HTTP Basic admin access with secure session authentication, password hashing, CSRF protection, session expiry and optional passkeys/2FA.
@@ -76,9 +77,9 @@ Do not implement real payments until the product has secure accounts and a publi
 
 ## Mobile and platform roadmap
 
-- Test the current PWA on iPhone 16 over trusted HTTPS.
-- Add a separate native iOS client only after choosing a supported on-device inference/runtime strategy.
-- Add optional encrypted sync only if users explicitly enable it.
+- **Implemented starter clients:** web/PWA, native iOS SwiftUI under `ios/MiraAI/`, and native Android Kotlin/Jetpack Compose under `android/`.
+- **Not yet validated:** physical iPhone/Android device testing, App Store/Play Store packaging, and on-device inference.
+- Add voice, account authentication, optional encrypted sync, and push notifications only after the relevant security and privacy work is complete.
 - Keep a local-only mode that works without an account or subscription.
 
 ## Release stages
