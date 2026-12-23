@@ -39,7 +39,7 @@ def translate_english_segments(text, entries, target_script):
     if not matches or not index:
         return None
     segments, output = [], []
-    cursor = position = matched_words = 0
+    cursor = position = matched_words = matched_phrases = 0
     while position < len(matches):
         best = None
         best_end = position
@@ -65,6 +65,7 @@ def translate_english_segments(text, entries, target_script):
                              "source_name": best["source_name"], "license": best["license"],
                              "entry_type": best["entry_type"]})
             matched_words += best_end - position
+            matched_phrases += 1
             cursor, position = end_char, best_end
         else:
             end_char = matches[position].end()
@@ -81,9 +82,19 @@ def translate_english_segments(text, entries, target_script):
     matched_words = sum(len(_tokens(s["source"])) for s in segments if s["translated"])
     if matched_words == 0:
         return None
+    total_words = len(matches)
+    unmatched_words = total_words - matched_words
+    unmatched_segments = sum(
+        1 for segment in segments
+        if not segment["translated"] and _tokens(segment["source"])
+    )
+    coverage_percent = round((matched_words / total_words) * 100, 2) if total_words else 0.0
     return {
         "result": "".join(output), "segments": segments, "matched_words": matched_words,
-        "total_words": len(matches), "complete": matched_words == len(matches),
+        "total_words": total_words, "unmatched_words": unmatched_words,
+        "matched_phrases": matched_phrases, "unmatched_segments": unmatched_segments,
+        "coverage_percent": coverage_percent,
+        "complete": matched_words == total_words,
         "method": "reviewed_parallel_corpus_phrase_segments",
         "review_status": "reviewed_source_segments_with_untranslated_gaps",
         "target_script": target_script,
