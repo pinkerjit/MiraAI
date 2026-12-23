@@ -68,6 +68,35 @@ class MeiteiTranslationBoundaryTests(unittest.TestCase):
         self.assertEqual(result["unmatched_segments"], 0)
         self.assertEqual(result["matched_phrases"], 1)
 
+    def test_conflicting_reviewed_targets_are_flagged_and_left_untranslated(self):
+        conflicting = self.entries + [{
+            **self.entries[0],
+            "meitei_text": "ꯑꯌꯨꯛ",
+            "transliteration": "ayuk",
+            "source": "second reviewed source",
+        }]
+        result = translate_english_segments(
+            "good morning", conflicting, "Meitei Mayek"
+        )
+        self.assertEqual(result["result"], "good morning")
+        self.assertEqual(result["coverage_percent"], 0.0)
+        self.assertEqual(result["matched_words"], 0)
+        self.assertEqual(result["ambiguous_phrases"], 1)
+        self.assertFalse(result["complete"])
+        self.assertIn("conflicting target translations", result["warning"])
+
+    def test_same_target_from_multiple_sources_is_not_ambiguous(self):
+        duplicate = self.entries + [{
+            **self.entries[0],
+            "source": "second reviewed source",
+        }]
+        result = translate_english_segments(
+            "good morning", duplicate, "Meitei Mayek"
+        )
+        self.assertEqual(result["result"], "ꯈꯨꯔꯨꯝꯖꯔꯤ")
+        self.assertEqual(result["ambiguous_phrases"], 0)
+        self.assertEqual(result["coverage_percent"], 100.0)
+
 
 if __name__ == "__main__":
     unittest.main()
