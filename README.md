@@ -31,7 +31,7 @@ The computer or configured server is the inference host. The web PWA, native iOS
 
 1. Install Docker Desktop (Mac/Windows) or Docker Engine (Linux).
 2. Copy `.env.local.example` to `.env.local`.
-3. Set a strong unique `MIRA_ADMIN_PASSWORD`.
+3. Set a strong unique `MIRA_ADMIN_PASSWORD`; set `MIRA_COOKIE_SECURE=true` when serving Mira over HTTPS (leave false only for local HTTP development).
 4. Run `bash scripts/setup-local.sh` (macOS/Linux) or `scripts/setup-local.ps1` (Windows PowerShell).
 5. Open `http://localhost:8000`; admin: `http://localhost:8000/admin`.
 
