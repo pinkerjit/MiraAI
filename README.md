@@ -183,3 +183,8 @@ The admin Voice lab can generate an Indic Parler-TTS Meitei sample, play it back
 The Language Lab now performs exact parallel-corpus lookup across explicitly labelled Meitei Mayek, Bengali-script and Romanized Manipuri entries. Romanized lookup uses only the curated `transliteration` field. When duplicate exact matches exist, reviewed records are preferred. The API returns source/license/review metadata and clearly labels the result as an exact phrase match, not a general translation engine.
 
 The system does **not** convert between scripts by guessing. English-to-Bengali or English-to-Romanized results are returned only when the dataset contains a matching entry in that target representation. Missing matches continue to the optional local model, or return a clear unavailable response when no model is configured. Native-speaker review and broader translation coverage remain necessary.
+
+
+## Experimental Meitei script converter
+
+The Language Lab includes a partial character-mapping converter between Meitei Mayek and Bengali script. It deliberately preserves unsupported characters and reports them instead of silently dropping them. This first mapping is a development scaffold, not a complete linguistic transliteration system: vowel signs, final consonants, tone marks, conjuncts and context-sensitive spellings still require verified rules and native-speaker review. Do not use its output as publication-ready text.
