@@ -21,7 +21,7 @@ def translate_english_segments(text, entries, target_script):
     """Compose longest reviewed phrase matches without swallowing punctuation."""
     if target_script not in {"Meitei Mayek", "Bengali script", "Romanized Manipuri"}:
         return None
-    index = {}
+    candidates = {}
     for entry in entries:
         target = (entry.get("transliteration") if target_script == "Romanized Manipuri"
                   else entry.get("meitei_text"))
@@ -31,18 +31,27 @@ def translate_english_segments(text, entries, target_script):
             continue
         words = tuple(_tokens(entry.get("english_text", "")))
         if words:
-            index.setdefault(words, {
+            candidates.setdefault(words, {})
+            candidates[words].setdefault(target.strip().casefold(), {
                 "target": target.strip(), "source_name": entry.get("source", ""),
                 "license": entry.get("license", ""), "entry_type": entry.get("entry_type", "")
             })
+    ambiguous_keys = {key for key, values in candidates.items() if len(values) > 1}
+    index = {key: next(iter(values.values())) for key, values in candidates.items()
+             if len(values) == 1}
     matches = list(_WORD.finditer(text))
-    if not matches or not index:
+    if not matches or (not index and not ambiguous_keys):
         return None
     segments, output = [], []
-    cursor = position = matched_words = matched_phrases = 0
+    cursor = position = matched_words = matched_phrases = ambiguous_matches = 0
     while position < len(matches):
         best = None
         best_end = position
+        for end in range(len(matches), position, -1):
+            key = tuple(m.group(0).casefold() for m in matches[position:end])
+            if key in ambiguous_keys and _phrase_boundary_is_clean(matches, position, end, text):
+                ambiguous_matches += 1
+                break
         for end in range(len(matches), position, -1):
             key = tuple(m.group(0).casefold() for m in matches[position:end])
             if key not in index:
@@ -80,7 +89,7 @@ def translate_english_segments(text, entries, target_script):
         if tail.strip():
             segments.append({"source": tail, "result": tail, "translated": False})
     matched_words = sum(len(_tokens(s["source"])) for s in segments if s["translated"])
-    if matched_words == 0:
+    if matched_words == 0 and ambiguous_matches == 0:
         return None
     total_words = len(matches)
     unmatched_words = total_words - matched_words
@@ -93,10 +102,13 @@ def translate_english_segments(text, entries, target_script):
         "result": "".join(output), "segments": segments, "matched_words": matched_words,
         "total_words": total_words, "unmatched_words": unmatched_words,
         "matched_phrases": matched_phrases, "unmatched_segments": unmatched_segments,
+        "ambiguous_phrases": ambiguous_matches,
         "coverage_percent": coverage_percent,
         "complete": matched_words == total_words,
         "method": "reviewed_parallel_corpus_phrase_segments",
         "review_status": "reviewed_source_segments_with_untranslated_gaps",
         "target_script": target_script,
-        "warning": "Partial corpus retrieval, not a general translation model. Unmatched text is preserved unchanged; review with a fluent Meitei speaker."
+        "warning": ("Some reviewed English phrases have conflicting target translations and were left unchanged. "
+                    "Resolve these records through human review. " if ambiguous_matches else "") +
+                   "Partial corpus retrieval, not a general translation model. Unmatched text is preserved unchanged; review with a fluent Meitei speaker."
     }
