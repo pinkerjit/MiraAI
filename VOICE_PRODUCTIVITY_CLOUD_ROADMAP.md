@@ -53,7 +53,7 @@ The chat supports limited PDF/TXT attachment extraction for a prompt. This is no
 ## 3. iPhone and cloud
 
 ### Current baseline
-The PWA can connect to a computer running Mira over a private network. The project has not been validated on a public cloud deployment or on a physical iPhone 16. No native iOS app or on-device model runtime is currently delivered.
+The PWA and starter native clients for iOS (SwiftUI) and Android (Kotlin/Jetpack Compose) can connect to a Mira server over HTTPS. The project has not been validated on a public cloud deployment or on physical iPhone/Android devices. The mobile apps are API clients, not on-device model runtimes.
 
 ### Staged work
 - [ ] Select and document a hosting target, CPU/GPU sizing, storage, backup, and operational budget.
@@ -62,7 +62,8 @@ The PWA can connect to a computer running Mira over a private network. The proje
 - [ ] Add secure remote access using TLS and account-scoped authorization; never expose Ollama directly to the public internet.
 - [ ] Migrate the chat UI to authenticated server-side conversation sync with conflict handling and offline queueing.
 - [ ] Add encrypted backups with key management, restore drills, and documented recovery objectives.
-- [ ] Evaluate native iOS delivery separately from the PWA; define app signing, permissions, accessibility, and release process.
+- [x] Add starter native iOS and Android API clients; document build and security boundaries.
+- [ ] Complete native app signing, permissions, accessibility, physical-device testing, and App Store/Play Store release process.
 - [ ] Research on-device iPhone inference against device memory, thermal, latency, and model licensing constraints; do not assume desktop Ollama runs in Safari.
 - [ ] Add push notifications only with explicit opt-in and secure device registration.
 - [ ] Improve offline access for cached conversations and queued drafts, with clear sync status.
@@ -112,7 +113,7 @@ Admin dataset tools and basic consent/review workflows exist. They are not a com
 
 ## Delivery order
 
-1. Reliability and security prerequisites (including fixing outstanding authentication rate-limit test regressions).
+1. Reliability and security prerequisites (including passing the account-authentication rate-limit regression test; limits remain per-process until a shared gateway/Redis limiter is deployed).
 2. Productivity foundations: document extraction, account-scoped library, cited retrieval, export.
 3. Voice foundations: VAD, cancellable streaming sessions, voice controls, then Meitei data and evaluation.
 4. Cloud staging, secure sync, backups, and physical iPhone 16 testing.
