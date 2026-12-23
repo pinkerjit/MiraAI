@@ -49,11 +49,18 @@
     });
     $("conversationEmpty").hidden = conversations.length > 0;
   }
+  function renderFormattedText(element, content) {
+    const parts = content.split(/```([\\w+-]*)\\n([\\s\\S]*?)```/g);
+    for (let i = 0; i < parts.length; i += 3) {
+      if (parts[i]) element.append(document.createTextNode(parts[i]));
+      if (i + 2 < parts.length) { const pre = document.createElement("pre"); const code = document.createElement("code"); if (parts[i + 1]) code.className = "language-" + parts[i + 1]; code.textContent = parts[i + 2]; pre.append(code); element.append(pre); }
+    }
+  }
   function renderMessage(role, content) {
     const row = document.createElement("div"); row.className = "message " + role;
     const avatar = document.createElement("div"); avatar.className = "avatar"; avatar.textContent = role === "user" ? "Y" : "✦";
     const body = document.createElement("div"); body.className = "message-body";
-    const text = document.createElement("div"); text.textContent = content; body.append(text); row.append(avatar, body);
+    const text = document.createElement("div"); renderFormattedText(text, content); body.append(text); row.append(avatar, body);
     if (content !== "Mira is thinking…") {
       const actions = document.createElement("div"); actions.className = "message-actions";
       const copy = document.createElement("button"); copy.type = "button"; copy.className = "mini-button"; copy.textContent = "Copy"; copy.onclick = () => navigator.clipboard.writeText(content).then(() => toast("Message copied."), () => toast("Copy unavailable.")); actions.append(copy);
