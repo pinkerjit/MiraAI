@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
+from meitei_ocr_layout import group_word_boxes
 
 load_dotenv()
 BASE_DIR = Path(__file__).resolve().parent
@@ -987,20 +988,10 @@ def _ne_ocr_full_page_predict(raw: bytes) -> dict:
             continue
         regions.append({"box": (left, top, right, bottom), "cy": (top + bottom) / 2, "h": bottom - top})
 
-    regions.sort(key=lambda item: (item["cy"], item["box"][0]))
-    lines = []
-    for region in regions:
-        target = None
-        for line in reversed(lines[-4:]):
-            line_center = sum(item["cy"] for item in line) / len(line)
-            line_height = sorted(item["h"] for item in line)[len(line)//2]
-            if abs(region["cy"] - line_center) <= max(8, 0.65 * max(line_height, region["h"])):
-                target = line
-                break
-        if target is None:
-            lines.append([region])
-        else:
-            target.append(region)
+    # Group detected words by vertical overlap rather than a narrow
+    # recent-line window; this is more stable for mixed font sizes and
+    # variable ascender/descender heights.
+    lines = group_word_boxes(regions)
 
     recognised_lines = []
     recognised_words = 0
