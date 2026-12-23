@@ -28,7 +28,7 @@ Piper voice model downloads: https://huggingface.co/rhasspy/piper-voices
 1. Install Docker Desktop (Windows/macOS) or Docker Engine (Linux).
 2. Copy `.env.local.example` to `.env.local` and set a unique long admin password.
 3. Edit `MIRA_LOCAL_HOST` in `.env.local` to the computer's private Wi-Fi IP.
-4. Run `bash scripts/setup-local.sh`. It downloads the Ollama chat model, Whisper `small` weights and Piper English voice, then starts Mira and local HTTPS. (Windows users can run the Docker commands and download steps manually from PowerShell.)
+4. Run `bash scripts/setup-local.sh` on macOS/Linux or `scripts/setup-local.ps1` in Windows PowerShell. It downloads the Ollama chat model, Whisper `small` weights and Piper English voice, then starts Mira and local HTTPS. (Windows users can run the Docker commands and download steps manually from PowerShell.)
 5. On the computer, open `http://localhost:8000`. On the iPhone, use the HTTPS setup below. Admin is at `/admin`.
 
 The setup script pre-downloads the configured Whisper model. To change or prewarm a different model while online, run:
