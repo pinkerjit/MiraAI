@@ -127,6 +127,8 @@ async def chat(payload: ChatRequest):
     messages = [{"role":"system","content":system}]
     for m in payload.messages[-30:]:
         messages.append({"role":m.role,"content":m.content})
+    if payload.attachments and messages[-1]["role"] != "user":
+        raise HTTPException(400, "Attach files to the latest user message.")
     images=[]
     for item in payload.attachments:
         try: raw=base64.b64decode(item.data,validate=True)
