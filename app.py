@@ -857,7 +857,7 @@ async def meitei_ocr(file: UploadFile = File(...), script: str = Form("auto")):
         raise HTTPException(415, "Upload a JPG, PNG, WEBP, TIFF or BMP image. PDF and document OCR are not enabled yet.")
     if script not in {"auto", "Meitei Mayek", "Bengali script"}:
         raise HTTPException(422, "Unsupported OCR script selection.")
-    raw = await file.read()
+    raw = await file.read(10 * 1024 * 1024 + 1)
     if not raw or len(raw) > 10 * 1024 * 1024:
         raise HTTPException(413, "Image must be between 1 byte and 10 MB.")
     if not MIRA_OCR_URL:
@@ -886,6 +886,8 @@ async def meitei_ocr(file: UploadFile = File(...), script: str = Form("auto")):
         raise
     except httpx.TimeoutException:
         raise HTTPException(504, "OCR service timed out.")
+    except httpx.HTTPStatusError:
+        raise HTTPException(502, "OCR service returned an unsuccessful status.")
     except httpx.RequestError:
         raise HTTPException(502, "Cannot reach the configured OCR service.")
     except (ValueError, KeyError):
