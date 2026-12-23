@@ -35,8 +35,13 @@ class MiraApiTests(unittest.TestCase):
         self.temp_dir.cleanup()
 
     def admin_headers(self):
-        token = base64.b64encode(b"test-admin:test-password").decode("ascii")
-        return {"Authorization": "Basic " + token}
+        response = self.client.post("/api/admin/login", json={
+            "username": "test-admin", "password": "test-password"
+        })
+        self.assertEqual(response.status_code, 200)
+        csrf = self.client.cookies.get("mira_admin_csrf")
+        self.assertTrue(csrf)
+        return {"X-CSRF-Token": csrf}
 
     def test_home_and_static_assets_are_served(self):
         home = self.client.get("/")
@@ -67,6 +72,54 @@ class MiraApiTests(unittest.TestCase):
 
     def test_admin_requires_authentication(self):
         response = self.client.get("/api/admin/stats")
+        self.assertEqual(response.status_code, 401)
+
+    def test_admin_login_creates_hashed_expiring_cookie_session(self):
+        bad = self.client.post("/api/admin/login", json={
+            "username": "test-admin", "password": "wrong-password"
+        })
+        self.assertEqual(bad.status_code, 401)
+        signed_in = self.client.post("/api/admin/login", json={
+            "username": "test-admin", "password": "test-password"
+        })
+        self.assertEqual(signed_in.status_code, 200)
+        self.assertTrue(self.client.cookies.get("mira_admin_session"))
+        self.assertTrue(self.client.cookies.get("mira_admin_csrf"))
+        self.assertEqual(signed_in.headers.get("set-cookie").lower().count("httponly"), 1)
+        session = self.client.get("/api/admin/session")
+        self.assertEqual(session.status_code, 200)
+        self.assertEqual(session.json()["username"], "test-admin")
+        with mira.db() as conn:
+            row = conn.execute("SELECT token_hash,expires_at FROM admin_sessions").fetchone()
+        self.assertNotEqual(row["token_hash"], self.client.cookies.get("mira_admin_session"))
+        self.assertTrue(row["expires_at"])
+
+    def test_admin_mutations_require_csrf_and_logout_revokes_session(self):
+        self.client.post("/api/admin/login", json={
+            "username": "test-admin", "password": "test-password"
+        })
+        blocked = self.client.post("/api/admin/dictionary", json={
+            "term": "ꯃꯤ", "meaning": "person"
+        })
+        self.assertEqual(blocked.status_code, 403)
+        csrf = self.client.cookies.get("mira_admin_csrf")
+        allowed = self.client.post("/api/admin/dictionary", headers={
+            "X-CSRF-Token": csrf
+        }, json={"term": "ꯃꯤ", "meaning": "person"})
+        self.assertEqual(allowed.status_code, 200)
+        logged_out = self.client.post("/api/admin/logout", headers={
+            "X-CSRF-Token": csrf
+        })
+        self.assertEqual(logged_out.status_code, 200)
+        self.assertEqual(self.client.get("/api/admin/session").status_code, 401)
+        with mira.db() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM admin_sessions").fetchone()[0], 0)
+
+    def test_admin_basic_auth_is_no_longer_accepted(self):
+        token = base64.b64encode(b"test-admin:test-password").decode("ascii")
+        response = self.client.get("/api/admin/stats", headers={
+            "Authorization": "Basic " + token
+        })
         self.assertEqual(response.status_code, 401)
 
     def test_admin_dictionary_create_list_update_delete(self):
