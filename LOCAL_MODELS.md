@@ -41,10 +41,11 @@ docker compose exec mira python -c "from faster_whisper import WhisperModel; Whi
 
 1. Keep the computer and iPhone on the same trusted Wi-Fi network.
 2. Find the computer's private IPv4 address (for example, `192.168.1.20`).
-3. On iPhone Safari, open `http://192.168.1.20:8000`.
-4. Use Share → Add to Home Screen.
+3. Transfer `mira-local-root.crt` to your iPhone, install the downloaded profile, then enable full trust under Settings → General → About → Certificate Trust Settings. Only trust the certificate generated on your own computer.
+4. On iPhone Safari, open `https://192.168.1.20` (replace with your configured `MIRA_LOCAL_HOST`). Use Share → Add to Home Screen.
+5. Allow microphone access when Safari asks. HTTPS is required for microphone APIs on a LAN IP.
 
-The iPhone is a client in this architecture; Ollama, Whisper and Piper execute on the computer. Safari microphone permission requires a secure context in many configurations. For reliable microphone access on iPhone, use HTTPS on your private network with a locally trusted certificate, or test Safari's LAN HTTP behavior before relying on voice capture. Text chat works over the local network without microphone permission.
+The iPhone is a client in this architecture; Ollama, Whisper and Piper execute on the computer. Caddy provides a local HTTPS endpoint. Install and trust the generated root certificate on iPhone before using the microphone.
 
 ## Manipuri / Meitei quality
 
