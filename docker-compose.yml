@@ -1,0 +1,35 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: mira-ollama
+    restart: unless-stopped
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - ollama_models:/root/.ollama
+    ports:
+      # Keep Ollama private to this computer; only Mira's backend needs it.
+      - "127.0.0.1:11434:11434"
+
+  mira:
+    build: .
+    container_name: mira-local
+    restart: unless-stopped
+    depends_on:
+      - ollama
+    env_file:
+      - .env.local
+    environment:
+      MIRA_PROVIDER: ollama
+      OLLAMA_BASE_URL: http://ollama:11434
+      MIRA_DB_PATH: /app/data/mira.db
+      WHISPER_DOWNLOAD_ROOT: /app/models/whisper
+      MIRA_PIPER_MODEL: /app/models/piper/en_US-lessac-medium.onnx
+    ports:
+      # Accessible to devices on your private Wi-Fi. Do not port-forward this port.
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+volumes:
+  ollama_models:
