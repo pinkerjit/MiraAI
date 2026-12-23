@@ -195,3 +195,12 @@ The Language Lab includes a partial character-mapping converter between Meitei M
 The Language Lab provides an image OCR interface and a backend proxy for a configured local OCR service. Set `MIRA_OCR_URL` to the service's full recognition endpoint. The service must accept multipart `file` and `script` fields and return JSON containing a non-empty `text` string; optional `confidence` and `script` fields are displayed when supplied. The default request timeout is 90 seconds and the upload limit is 10 MB.
 
 Supported image MIME types are JPEG, PNG, WEBP, TIFF and BMP. PDF/document OCR is not enabled in this first version. Mira validates the upload, sends it to the configured service and does not save the image or extracted text. The service itself may have its own logging/retention, so configure it as a trusted local service. OCR availability is not the same as verified Meitei Mayek accuracy; fluent-speaker review remains required.
+
+
+## Built-in Meitei OCR model (optional)
+
+Mira can use [MWire Labs NE-OCR](https://huggingface.co/MWirelabs/ne-ocr), released under CC BY 4.0 (attribute MWire Labs and retain the license notice). The model card documents Meitei Mayek and Bengali-script Meitei recognition. It is a ViTSTR word/line recogniser: provide one tightly cropped word or line (up to about 32 characters), not a full page. Full-page layout detection and PDF OCR are not included.
+
+To enable it on the Mira host, install the optional dependencies with `pip install -r requirements-ocr.txt`, then set `MIRA_OCR_PROVIDER=ne-ocr` and restart Mira. The first OCR request downloads the model weights (about 344 MB) and vocabulary from Hugging Face; later requests use the cached files. In Docker, install this optional requirements file in a custom image build if you want the model included; it is intentionally not part of the default image because PyTorch is large. Inference currently runs on CPU.
+
+The model card's published character-accuracy figures are benchmark claims from its authors, not a Mira validation result. Mira does not produce confidence scores for this model. Review every result with a fluent Meitei reader before using it in a document or dataset.
