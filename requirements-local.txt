@@ -4,3 +4,4 @@ faster-whisper>=1.1.0
 piper-tts>=1.2.0
 pypdf>=5.0.0
 python-multipart>=0.0.9
+shruti-onnx>=0.2.0
