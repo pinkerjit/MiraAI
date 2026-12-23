@@ -1,0 +1,31 @@
+
+/* Advanced Mira settings, attachments and light theme */
+.advanced-button{border:1px solid #40394f;background:#211d2d;color:#d8ceff;border-radius:10px;min-width:34px;height:34px;padding:0 9px;cursor:pointer;font-size:15px}
+.advanced-button:hover,.attach-button:hover{background:#332a48}
+.search-toggle{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:10px;white-space:nowrap}
+.search-toggle input{accent-color:#a98cf8}
+.attach-button{height:34px;width:34px;border:1px solid #514466;border-radius:11px;background:#302741;color:#d8c9ff;font-size:20px;cursor:pointer}
+.attachment-preview{display:flex;flex-wrap:wrap;gap:7px;padding:0 0 9px}.attachment-preview[hidden]{display:none}
+.attachment-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border-radius:9px;background:#332c43;color:#e9e1ff;font-size:11px;max-width:100%;overflow-wrap:anywhere}
+.remove-attachment{border:0;background:transparent;color:#d8c8ff;font-size:16px;cursor:pointer}
+.mira-dialog{border:1px solid #4a405f;border-radius:20px;padding:0;background:#191722;color:#f2f0f8;width:min(490px,calc(100% - 28px));max-height:85dvh}
+.mira-dialog::backdrop{background:#05040bcc;backdrop-filter:blur(5px)}
+.settings-card{padding:22px;display:grid;gap:15px}.settings-heading{display:flex;justify-content:space-between;align-items:center}.settings-heading small{letter-spacing:2px;color:#b9a6ff;font-size:10px}.settings-heading h2{margin:3px 0 0;font-size:23px}
+.dialog-close{border:0;background:#302b3c;color:white;border-radius:9px;width:34px;height:34px;font-size:22px}
+.setting-row{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:13px}.setting-row select{background:#292536;color:white;border:1px solid #494258;border-radius:9px;padding:8px;max-width:55%}
+.setting-row input{accent-color:#a98cf8;width:18px;height:18px}.settings-help,.memory-label small{display:block;color:#9992aa;font-size:11px;line-height:1.5;margin:0}
+.memory-label{font-size:13px}.settings-card textarea{width:100%;background:#24212f;border:1px solid #494258;border-radius:10px;color:white;padding:10px;resize:vertical}
+.settings-actions{display:flex;justify-content:flex-end;gap:9px}.primary-action,.secondary-action{border:1px solid #54476c;border-radius:10px;padding:9px 13px;cursor:pointer}.primary-action{background:#b9a6ff;color:#211936;font-weight:700}.secondary-action{background:#2a2634;color:#e5def5}
+.clear-chat{margin:0 8px 8px;font-size:11px}.mira-toast{position:fixed;z-index:50;bottom:25px;left:50%;transform:translate(-50%,15px);opacity:0;pointer-events:none;background:#302a40;color:#f3edff;border:1px solid #594b73;border-radius:12px;padding:10px 14px;font-size:12px;transition:.2s}.mira-toast.visible{opacity:1;transform:translate(-50%,0)}
+html[data-theme="light"]{color-scheme:light;--bg:#f5f3fa;--panel:#fff;--panel2:#eeeaf5;--line:#ddd6e8;--text:#211d2b;--muted:#6f687d}
+html[data-theme="light"] body,html[data-theme="light"] .app-shell{background:#f5f3fa;color:#211d2b}
+html[data-theme="light"] .sidebar,html[data-theme="light"] .topbar{background:#fff;border-color:#e5dfed}
+html[data-theme="light"] .composer,html[data-theme="light"] .suggestion{background:#fff;border-color:#ddd5e9;color:#211d2b}
+html[data-theme="light"] .composer textarea,html[data-theme="light"] .message-body{color:#211d2b}
+html[data-theme="light"] .message.user .message-body{color:#4d4658}
+html[data-theme="light"] .welcome h1{color:#211d2b}
+html[data-theme="light"] .language-control select,html[data-theme="light"] .voice-toggle{background:#f0edf6;color:#332b43;border-color:#ddd5e9}
+html[data-theme="light"] .new-chat,html[data-theme="light"] .advanced-button{background:#f0edf6;color:#332b43;border-color:#ddd5e9}
+html[data-theme="light"] .mira-dialog{background:#fff;color:#211d2b}
+html[data-theme="light"] .settings-card textarea,html[data-theme="light"] .setting-row select{background:#f7f5fa;color:#211d2b;border-color:#ddd5e9}
+@media(max-width:760px){.topbar-controls{gap:5px}.search-toggle{font-size:0}.search-toggle input{width:17px;height:17px}.advanced-button{min-width:30px;height:32px;padding:0 7px}.composer .attachment-preview{padding-bottom:8px}}
