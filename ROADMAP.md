@@ -18,12 +18,18 @@ This roadmap separates features that can be safely built into the local-first ap
   - Speech transcription: 5 requests per minute.
   - Speech generation: 20 requests per minute.
   - Registration: 5 requests per minute; login: 5 per minute; password recovery: 3 per minute.
-  - Admin API: 60 requests per minute.
+  - Admin API: 60 requests per minute; admin sign-in: 5 requests per minute.
 - HTTP security headers: content-type sniffing protection, frame denial, referrer policy, camera/microphone permission policy and same-origin resource policy.
-- Rate limits can be adjusted with `MIRA_CHAT_LIMIT`, `MIRA_TRANSCRIBE_LIMIT`, `MIRA_SPEAK_LIMIT`, `MIRA_ADMIN_API_LIMIT`, `MIRA_AUTH_REGISTER_LIMIT`, `MIRA_AUTH_LOGIN_LIMIT` and `MIRA_AUTH_RECOVERY_LIMIT`.
+- Rate limits can be adjusted with `MIRA_CHAT_LIMIT`, `MIRA_TRANSCRIBE_LIMIT`, `MIRA_SPEAK_LIMIT`, `MIRA_ADMIN_API_LIMIT`, `MIRA_AUTH_REGISTER_LIMIT`, `MIRA_AUTH_LOGIN_LIMIT` and `MIRA_AUTH_RECOVERY_LIMIT`, `MIRA_ADMIN_LOGIN_LIMIT`, `MIRA_ADMIN_SESSION_HOURS` and `MIRA_COOKIE_SECURE`.
+
+### Implemented in the admin security milestone
+- Replaced HTTP Basic admin access with opaque, expiring cookie sessions; only SHA-256 token hashes are stored in SQLite.
+- Added a separate readable CSRF cookie and matching request-header validation for all state-changing admin endpoints.
+- Added admin sign-in, sign-out and current-session endpoints, secure-cookie configuration for HTTPS, and a dedicated sign-in rate limit.
+- Admin credentials are read from environment secrets and compared in constant time; passwords are not stored in the application database.
 
 ### Next security work
-- Replace HTTP Basic admin access with secure session authentication, password hashing, CSRF protection, session expiry and optional passkeys/2FA.
+- Add optional passkeys/2FA and account lockout/backoff.
 - Add persistent audit events for admin sign-ins, dictionary edits, corpus approvals/exports and settings changes. Never log passwords, raw prompts or private audio.
 - Add account lockout/backoff, admin allow-list options and safer recovery.
 - Add malware scanning and strict content validation for uploads; retain the current file-size limits.
