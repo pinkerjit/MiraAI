@@ -211,6 +211,9 @@ def db():
             username TEXT NOT NULL,
             created_at TEXT NOT NULL,
             expires_at TEXT NOT NULL)""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS admin_totp_state (
+            id INTEGER PRIMARY KEY CHECK(id=1),
+            last_counter INTEGER NOT NULL DEFAULT -1)""")
         conn.execute("""CREATE TABLE IF NOT EXISTS language_entries (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             entry_type TEXT NOT NULL CHECK(entry_type IN ('word','phrase','sentence')),
@@ -229,6 +232,30 @@ def db():
 class AdminLogin(BaseModel):
     username: str = Field(min_length=1, max_length=120)
     password: str = Field(min_length=1, max_length=256)
+    totp_code: str = Field(default="", max_length=12)
+
+
+def _totp_code(secret: str, counter: int) -> str:
+    """RFC 6238 TOTP using HMAC-SHA1 and a 30-second time step."""
+    import struct
+    normalized = secret.replace(" ", "").upper()
+    key = base64.b32decode(normalized + "=" * ((8 - len(normalized) % 8) % 8), casefold=True)
+    digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    binary = ((digest[offset] & 0x7F) << 24) | ((digest[offset + 1] & 0xFF) << 16) | ((digest[offset + 2] & 0xFF) << 8) | (digest[offset + 3] & 0xFF)
+    return f"{binary % 1_000_000:06d}"
+
+
+def _verify_admin_totp(secret: str, supplied: str, now: float | None = None):
+    if len(supplied or "") != 6 or not supplied.isascii() or not supplied.isdigit():
+        return None
+    try:
+        base_counter = int((time.time() if now is None else now) // 30)
+        matches = [counter for counter in range(base_counter - 1, base_counter + 2)
+                   if hmac.compare_digest(_totp_code(secret, counter), supplied)]
+        return max(matches) if matches else None
+    except (ValueError, TypeError):
+        return None
 
 
 def require_admin(request: Request):
@@ -260,6 +287,29 @@ async def admin_login(payload: AdminLogin, request: Request, response: Response)
     ok_pass = hmac.compare_digest(password.encode(), ADMIN_PASSWORD.encode())
     if not (ok_user and ok_pass):
         raise HTTPException(401, "Admin username or password is incorrect.")
+
+    if os.getenv("MIRA_ADMIN_TOTP_REQUIRED", "false").lower() == "true":
+        secret = os.getenv("MIRA_ADMIN_TOTP_SECRET", "").strip()
+        if not secret:
+            raise HTTPException(503, "Admin two-factor authentication is required but MIRA_ADMIN_TOTP_SECRET is not configured.")
+        try:
+            base64.b32decode(secret.upper() + "=" * ((8 - len(secret) % 8) % 8), casefold=True)
+        except Exception:
+            raise HTTPException(503, "MIRA_ADMIN_TOTP_SECRET must be a valid Base32 secret.")
+        counter = _verify_admin_totp(secret, payload.totp_code)
+        if counter is None:
+            raise HTTPException(401, "A valid six-digit authenticator code is required.")
+        # BEGIN IMMEDIATE serializes competing logins so one time-step can be accepted only once.
+        with db() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT last_counter FROM admin_totp_state WHERE id=1").fetchone()
+            last_counter = row["last_counter"] if row else -1
+            if counter <= last_counter:
+                conn.rollback()
+                raise HTTPException(401, "This authenticator code has already been used. Wait for the next code.")
+            conn.execute("INSERT INTO admin_totp_state(id,last_counter) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET last_counter=excluded.last_counter", (counter,))
+            conn.commit()
+
     token = secrets.token_urlsafe(48)
     csrf = secrets.token_urlsafe(32)
     now = datetime.now(timezone.utc)
