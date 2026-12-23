@@ -53,6 +53,7 @@ MIRA_RATE_LIMITS = {
     "/api/chat/stream": (int(os.getenv("MIRA_CHAT_LIMIT", "10")), 60),
     "/api/voice/transcribe": (int(os.getenv("MIRA_TRANSCRIBE_LIMIT", "5")), 60),
     "/api/voice/speak": (int(os.getenv("MIRA_SPEAK_LIMIT", "20")), 60),
+    "/api/language/ocr": (int(os.getenv("MIRA_OCR_LIMIT", "5")), 60),
     "/api/auth/register": (int(os.getenv("MIRA_AUTH_REGISTER_LIMIT", "5")), 60),
     "/api/auth/login": (int(os.getenv("MIRA_AUTH_LOGIN_LIMIT", "5")), 60),
     "/api/auth/password/forgot": (int(os.getenv("MIRA_AUTH_RECOVERY_LIMIT", "3")), 60),
@@ -849,6 +850,47 @@ async def meitei_convert_script(payload: MeiteiScriptConvertRequest):
         "warning": "Experimental partial character mapping only. Vowel signs, final consonants, tone marks, conjuncts and context-sensitive orthography are not fully converted. Native-speaker validation is required; review before use."
     }
 
+@app.post("/api/language/ocr")
+async def meitei_ocr(file: UploadFile = File(...), script: str = Form("auto")):
+    allowed_types = {"image/jpeg", "image/png", "image/webp", "image/tiff", "image/bmp"}
+    if file.content_type not in allowed_types:
+        raise HTTPException(415, "Upload a JPG, PNG, WEBP, TIFF or BMP image. PDF and document OCR are not enabled yet.")
+    if script not in {"auto", "Meitei Mayek", "Bengali script"}:
+        raise HTTPException(422, "Unsupported OCR script selection.")
+    raw = await file.read()
+    if not raw or len(raw) > 10 * 1024 * 1024:
+        raise HTTPException(413, "Image must be between 1 byte and 10 MB.")
+    if not MIRA_OCR_URL:
+        raise HTTPException(503, "OCR is not configured. Set MIRA_OCR_URL to a local OCR service endpoint that accepts multipart field 'file' and form field 'script'.")
+    try:
+        async with httpx.AsyncClient(timeout=90.0) as client:
+            response = await client.post(
+                MIRA_OCR_URL,
+                files={"file": (file.filename or "image", raw, file.content_type)},
+                data={"script": script},
+            )
+            response.raise_for_status()
+            payload = response.json()
+        extracted = payload.get("text", "") if isinstance(payload, dict) else ""
+        if not isinstance(extracted, str) or not extracted.strip():
+            raise HTTPException(502, "OCR provider returned no extracted text.")
+        confidence = payload.get("confidence") if isinstance(payload, dict) else None
+        return {
+            "text": extracted.strip(),
+            "script": payload.get("script", script) if isinstance(payload, dict) else script,
+            "confidence": confidence if isinstance(confidence, (int, float)) else None,
+            "provider": "configured_local_ocr",
+            "warning": "OCR output may contain recognition errors. Review every character with a fluent Meitei reader before using or publishing it. The uploaded image is processed in memory and is not saved by Mira."
+        }
+    except HTTPException:
+        raise
+    except httpx.TimeoutException:
+        raise HTTPException(504, "OCR service timed out.")
+    except httpx.RequestError:
+        raise HTTPException(502, "Cannot reach the configured OCR service.")
+    except (ValueError, KeyError):
+        raise HTTPException(502, "OCR service returned an invalid response.")
+
 @app.get("/api/language/status")
 async def meitei_language_status():
     with db() as c:
@@ -861,7 +903,7 @@ async def meitei_language_status():
         "translation": "retrieval_plus_optional_local_model" if MIRA_MEITEI_MODEL else "retrieval_only",
         "dedicated_model_configured": bool(MIRA_MEITEI_MODEL),
         "script_conversion": "experimental_partial_character_mapping",
-        "ocr": "configured_provider" if MIRA_OCR_URL else "not_configured",
+        "ocr": "configured_provider_unverified" if MIRA_OCR_URL else "not_configured",
         "native_speaker_evaluation": "not_completed"
     }
 
