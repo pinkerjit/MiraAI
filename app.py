@@ -459,7 +459,7 @@ async def chat(payload: ChatRequest):
 
 
 @app.post("/api/chat/stream")
-async def chat_stream(payload: ChatRequest):
+async def chat_stream(payload: ChatRequest, request: Request):
     """Stream local Ollama tokens as Server-Sent Events."""
     if PROVIDER != "ollama":
         raise HTTPException(503, "This build is configured for the local Ollama provider only.")
@@ -535,6 +535,11 @@ async def chat_stream(payload: ChatRequest):
                         yield "event: error\ndata: " + __import__("json").dumps({"detail":"Ollama request failed: " + detail}) + "\n\n"
                         return
                     async for line in response.aiter_lines():
+                        # Closing the downstream response (for example, when the
+                        # user taps Stop) cancels this generator and exits the
+                        # upstream httpx stream context, releasing Ollama's request.
+                        if await request.is_disconnected():
+                            return
                         if not line:
                             continue
                         try:
