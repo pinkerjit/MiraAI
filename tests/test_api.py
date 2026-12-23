@@ -50,6 +50,8 @@ class MiraApiTests(unittest.TestCase):
         asset = self.client.get("/static/app.js")
         self.assertEqual(asset.status_code, 200)
         self.assertIn("sendMessage", asset.text)
+        self.assertIn("activeAnswer = answer", asset.text)
+        self.assertIn("activeController.abort()", asset.text)
 
     def test_health_endpoint_returns_service_status_without_crashing(self):
         response = self.client.get("/api/health")
