@@ -79,3 +79,8 @@ See [ROADMAP.md](ROADMAP.md) for the planned security, subscriptions, sponsorshi
 ## 30,000-entry Meitei dataset
 
 The admin workspace now includes a batch importer and browser for 10,000 words, 10,000 phrases and 10,000 sentences. The database starts empty; source data must be imported with provenance and license metadata, then reviewed by fluent speakers. See [DATASET_SOURCES.md](DATASET_SOURCES.md) for candidate datasets, licensing restrictions and the import format.
+
+
+### Import real Meitei datasets
+
+Use [MEITEI_DATASET_IMPORT.md](MEITEI_DATASET_IMPORT.md) and run `python scripts/prepare_meitei_datasets.py` on the Mira host after accepting the Hugging Face dataset access conditions. The script prepares 10,000 word, phrase and sentence JSON records with source/license metadata for the admin importer. The UKC word data is CC BY-NC-SA 4.0 (non-commercial); keep it out of commercial releases unless separately licensed. Generated data files remain local under `data/imported/`.
