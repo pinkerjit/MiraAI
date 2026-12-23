@@ -369,5 +369,42 @@ class MiraApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 422)
 
 
+    def test_admin_totp_is_required_and_replay_protected(self):
+        secret = "JBSWY3DPEHPK3PXP"
+        counter = int(mira.time.time() // 30)
+        code = mira._totp_code(secret, counter)
+        with patch.dict(mira.os.environ, {
+            "MIRA_ADMIN_TOTP_REQUIRED": "true",
+            "MIRA_ADMIN_TOTP_SECRET": secret,
+        }):
+            missing = self.client.post("/api/admin/login", json={
+                "username": "test-admin", "password": "test-password"
+            })
+            self.assertEqual(missing.status_code, 401)
+            signed_in = self.client.post("/api/admin/login", json={
+                "username": "test-admin", "password": "test-password", "totp_code": code
+            })
+            self.assertEqual(signed_in.status_code, 200)
+            self.assertTrue(self.client.cookies.get("mira_admin_session"))
+            self.client.post("/api/admin/logout", headers={
+                "X-CSRF-Token": self.client.cookies.get("mira_admin_csrf")
+            })
+            replay = self.client.post("/api/admin/login", json={
+                "username": "test-admin", "password": "test-password", "totp_code": code
+            })
+            self.assertEqual(replay.status_code, 401)
+            self.assertIn("already been used", replay.json()["detail"])
+
+    def test_admin_totp_rejects_invalid_secret_configuration(self):
+        with patch.dict(mira.os.environ, {
+            "MIRA_ADMIN_TOTP_REQUIRED": "true",
+            "MIRA_ADMIN_TOTP_SECRET": "not-valid-base32!",
+        }):
+            response = self.client.post("/api/admin/login", json={
+                "username": "test-admin", "password": "test-password", "totp_code": "123456"
+            })
+        self.assertEqual(response.status_code, 503)
+
+
 if __name__ == "__main__":
     unittest.main()
