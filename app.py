@@ -1524,15 +1524,18 @@ async def import_language_dataset(items: list[LanguageEntry], user: str = Depend
     inserted = 0
     with db() as c:
         for item in items:
+            # Bulk imports are never trusted as reviewed, even if an uploaded
+            # artifact contains a review_status field claiming otherwise.
             cur = c.execute("""INSERT OR IGNORE INTO language_entries
                 (entry_type,meitei_text,english_text,transliteration,script,category,source,license,review_status,notes)
                 VALUES(?,?,?,?,?,?,?,?,?,?)""",
                 (item.entry_type,item.meitei_text.strip(),item.english_text.strip(),item.transliteration,
-                 item.script,item.category,item.source,item.license,item.review_status,item.notes))
+                 item.script,item.category,item.source,item.license,"unreviewed",item.notes))
             inserted += cur.rowcount
         c.commit()
     return {"received":len(items),"inserted":inserted,"skipped":len(items)-inserted,
-            "message":"Imported entries are marked according to their review_status; unreviewed entries must be checked by a fluent speaker."}
+            "review_status":"unreviewed",
+            "message":"All bulk-imported entries are forced to unreviewed. Only the separate reviewer workflow can approve them."}
 
 @app.get("/api/admin/audit")
 async def admin_audit(user: str = Depends(require_admin)):

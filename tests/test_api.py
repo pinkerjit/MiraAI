@@ -45,8 +45,27 @@ class MiraApiTests(unittest.TestCase):
         self.assertTrue(csrf)
         return {"X-CSRF-Token": csrf}
 
+    def import_language_entries(self, headers, items, reviewed_indices=()):
+        response = self.client.post("/api/admin/language-dataset/import", headers=headers, json=items)
+        self.assertEqual(response.status_code, 200)
+        if reviewed_indices:
+            existing = self.client.get("/api/admin/language-dataset").json()
+            for index in reviewed_indices:
+                item = dict(items[index])
+                match = next(row for row in existing
+                             if row["entry_type"] == item["entry_type"]
+                             and row["meitei_text"] == item["meitei_text"]
+                             and row["english_text"] == item["english_text"])
+                item["review_status"] = "reviewed"
+                approved = self.client.put(
+                    f"/api/admin/language-dataset/{match['id']}",
+                    headers=headers, json=item
+                )
+                self.assertEqual(approved.status_code, 200)
+        return response
 
-    def test_language_dataset_filters_by_script_and_review_status(self):
+
+    def test_language_dataset_bulk_import_forces_unreviewed_status(self):
         headers = self.admin_headers()
         response = self.client.post("/api/admin/language-dataset/import", headers=headers, json=[
             {"entry_type":"word","meitei_text":"ꯃꯤꯇꯩ","english_text":"Meitei","transliteration":"Meitei",
@@ -55,11 +74,26 @@ class MiraApiTests(unittest.TestCase):
              "script":"Bengali script","category":"word","source":"curated-source","license":"MIT","review_status":"unreviewed"}
         ])
         self.assertEqual(response.status_code, 200)
-        filtered = self.client.get("/api/admin/language-dataset?entry_type=word&script=Meitei+Mayek&review_status=reviewed")
-        self.assertEqual(filtered.status_code, 200)
-        self.assertEqual(len(filtered.json()), 1)
-        self.assertEqual(filtered.json()[0]["script"], "Meitei Mayek")
-        self.assertEqual(filtered.json()[0]["review_status"], "reviewed")
+        self.assertEqual(response.json()["review_status"], "unreviewed")
+        reviewed = self.client.get("/api/admin/language-dataset?entry_type=word&script=Meitei+Mayek&review_status=reviewed")
+        self.assertEqual(reviewed.status_code, 200)
+        self.assertEqual(reviewed.json(), [])
+        unreviewed = self.client.get("/api/admin/language-dataset?entry_type=word&script=Meitei+Mayek&review_status=unreviewed")
+        self.assertEqual(len(unreviewed.json()), 1)
+
+    def test_language_dataset_import_is_idempotent_for_duplicate_batches(self):
+        headers = self.admin_headers()
+        item = {"entry_type":"word","meitei_text":"ꯃꯤꯇꯩ","english_text":"Meitei","transliteration":"Meitei",
+                "script":"Meitei Mayek","category":"word","source":"curated-source","license":"MIT",
+                "review_status":"reviewed"}
+        first = self.client.post("/api/admin/language-dataset/import", headers=headers, json=[item, item])
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json()["inserted"], 1)
+        self.assertEqual(first.json()["skipped"], 1)
+        second = self.client.post("/api/admin/language-dataset/import", headers=headers, json=[item])
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(second.json()["inserted"], 0)
+        self.assertEqual(second.json()["skipped"], 1)
 
     def test_language_dataset_rejects_invalid_review_filter_and_pagination(self):
         self.admin_headers()
@@ -245,14 +279,14 @@ class MiraApiTests(unittest.TestCase):
 
     def test_meitei_translation_prefers_reviewed_exact_match(self):
         headers = self.admin_headers()
-        self.client.post("/api/admin/language-dataset/import", headers=headers, json=[
+        self.import_language_entries(headers, [
             {"entry_type":"phrase","meitei_text":"ꯃꯤꯇꯩ","english_text":"Meitei",
              "transliteration":"Meitei","script":"Meitei Mayek","source":"unreviewed",
              "license":"MIT","review_status":"unreviewed"},
             {"entry_type":"phrase","meitei_text":"ꯃꯤꯇꯩꯒꯤ","english_text":"Meitei",
              "transliteration":"Meitei-2","script":"Meitei Mayek","source":"reviewed",
              "license":"MIT","review_status":"reviewed"}
-        ])
+        ], reviewed_indices=(1,))
         response = self.client.post("/api/language/translate", json={
             "text":"Meitei","source_script":"English","target_script":"Meitei Mayek"
         })
@@ -840,7 +874,7 @@ class MiraApiTests(unittest.TestCase):
             "script":"Meitei Mayek", "source":"approved-test-fixture", "license":"MIT",
             "review_status":"reviewed"
         }
-        imported = self.client.post("/api/admin/language-dataset/import", headers=headers, json=[item])
+        imported = self.import_language_entries(headers, [item], reviewed_indices=(0,))
         self.assertEqual(imported.status_code, 200)
         translated = self.client.post("/api/language/translate", json={
             "text":"person", "source_script":"English", "target_script":"Meitei Mayek"
@@ -878,14 +912,14 @@ class MiraApiTests(unittest.TestCase):
 
     def test_meitei_translation_composes_reviewed_phrase_matches_and_marks_gaps(self):
         headers = self.admin_headers()
-        imported = self.client.post("/api/admin/language-dataset/import", headers=headers, json=[
+        imported = self.import_language_entries(headers, [
             {"entry_type":"phrase","meitei_text":"ꯃꯤ","english_text":"good morning",
              "transliteration":"good morning","script":"Meitei Mayek","source":"reviewed-fixture",
              "license":"MIT","review_status":"reviewed"},
             {"entry_type":"phrase","meitei_text":"ꯃꯤꯇꯩ","english_text":"friend",
              "transliteration":"friend","script":"Meitei Mayek","source":"reviewed-fixture",
              "license":"MIT","review_status":"reviewed"}
-        ])
+        ], reviewed_indices=(0, 1))
         self.assertEqual(imported.status_code, 200)
         with patch.object(mira, "MIRA_MEITEI_MODEL", ""):
             response = self.client.post("/api/language/translate", json={
