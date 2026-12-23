@@ -285,10 +285,31 @@ async def chat_stream(payload: ChatRequest):
     messages = [{"role":"system","content":system}]
     for item in payload.messages[-30:]:
         messages.append({"role":item.role,"content":item.content})
-    # Keep streaming behavior aligned with the normal chat endpoint. File attachments
-    # continue to use /api/chat until streaming attachment handling is added.
-    if payload.attachments:
-        raise HTTPException(400, "Attachments are not yet supported in streaming chat. Send this message without attachments.")
+    if payload.attachments and messages[-1]["role"] != "user":
+        raise HTTPException(400, "Attach files to the latest user message.")
+    images = []
+    for item in payload.attachments:
+        try:
+            raw = base64.b64decode(item.data, validate=True)
+        except Exception:
+            raise HTTPException(400, f"Invalid base64 attachment: {item.name}")
+        if len(raw) > 8 * 1024 * 1024:
+            raise HTTPException(413, f"{item.name} exceeds 8 MB.")
+        if item.mime_type.startswith("image/"):
+            images.append(base64.b64encode(raw).decode("ascii"))
+        elif item.mime_type == "text/plain":
+            messages[-1]["content"] += f"\\n\\n[Attached text: {item.name}]\\n" + raw.decode("utf-8", errors="replace")[:20000]
+        elif item.mime_type == "application/pdf":
+            try:
+                from pypdf import PdfReader
+                import io
+                pdf = PdfReader(io.BytesIO(raw))
+                extracted = "\\n".join((page.extract_text() or "") for page in pdf.pages[:30])
+                messages[-1]["content"] += f"\\n\\n[Attached PDF: {item.name}]\\n" + extracted[:20000]
+            except Exception:
+                raise HTTPException(400, f"Could not read PDF attachment: {item.name}")
+    if images:
+        messages[-1]["images"] = images
     async def events():
         try:
             async with httpx.AsyncClient(timeout=OLLAMA_TIMEOUT) as client:

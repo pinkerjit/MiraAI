@@ -108,7 +108,7 @@
       let buffer = "", answer = "", finished = false;
       const output = waiting.querySelector(".message-body > div");
       const processEvent = (raw) => {
-        const lines = raw.split("\\n");
+        const lines = raw.split("\n");
         const dataLine = lines.find((line) => line.startsWith("data:"));
         if (!dataLine) return;
         const payload = JSON.parse(dataLine.slice(5).trim() || "{}");
@@ -120,7 +120,7 @@
         const { value, done } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split("\\n\\n"); buffer = events.pop();
+        const events = buffer.split("\n\n"); buffer = events.pop();
         for (const event of events) processEvent(event);
       }
       if (buffer.trim()) processEvent(buffer);

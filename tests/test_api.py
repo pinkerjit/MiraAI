@@ -112,5 +112,38 @@ class MiraApiTests(unittest.TestCase):
         self.assertEqual(response.headers["referrer-policy"], "strict-origin-when-cross-origin")
 
 
+    def test_stream_rejects_invalid_attachment_base64_before_streaming(self):
+        response = self.client.post("/api/chat/stream", json={
+            "messages": [{"role": "user", "content": "Summarize this file"}],
+            "attachments": [{
+                "mime_type": "text/plain",
+                "name": "notes.txt",
+                "data": "not-valid-base64!"
+            }]
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Invalid base64 attachment", response.json()["detail"])
+
+    def test_stream_requires_attachments_on_latest_user_message(self):
+        response = self.client.post("/api/chat/stream", json={
+            "messages": [{"role": "user", "content": "Hello"}, {"role": "assistant", "content": "Hi"}],
+            "attachments": [{
+                "mime_type": "text/plain",
+                "name": "notes.txt",
+                "data": "SGVsbG8="
+            }]
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("latest user message", response.json()["detail"])
+
+    def test_stream_rejects_non_ollama_provider(self):
+        with patch.object(mira, "PROVIDER", "other"):
+            response = self.client.post("/api/chat/stream", json={
+                "messages": [{"role": "user", "content": "Hello"}]
+            })
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("local Ollama provider", response.json()["detail"])
+
+
 if __name__ == "__main__":
     unittest.main()
