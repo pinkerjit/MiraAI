@@ -21,7 +21,7 @@ The computer is the local inference server. Your iPhone 16 connects to it over y
 1. Install Docker Desktop (Mac/Windows) or Docker Engine (Linux).
 2. Copy `.env.local.example` to `.env.local`.
 3. Set a strong unique `MIRA_ADMIN_PASSWORD`.
-4. Run `bash scripts/setup-local.sh`.
+4. Run `bash scripts/setup-local.sh` (macOS/Linux) or `scripts/setup-local.ps1` (Windows PowerShell).
 5. Open `http://localhost:8000`; admin: `http://localhost:8000/admin`.
 
 The setup script pulls the Ollama container and the configured chat model. Speech dependencies are included in the Mira container. Whisper downloads its model on first transcription unless prewarmed. Piper requires a voice's `.onnx` and matching `.onnx.json` files under `models/piper/`.
