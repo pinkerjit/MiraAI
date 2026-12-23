@@ -625,15 +625,13 @@ async def transcribe(file: UploadFile = File(...), language: str = Form("auto"))
     if not raw or len(raw)>25*1024*1024: raise HTTPException(413,"Audio must be between 1 byte and 25 MB.")
     if ASR_PROVIDER not in {"faster-whisper", "shruti"}:
         raise HTTPException(503, "Unknown speech-recognition provider. Set MIRA_ASR_PROVIDER to faster-whisper or shruti.")
-    if language == "mni" and ASR_PROVIDER != "shruti":
-        raise HTTPException(503, "Meitei recognition requires MIRA_ASR_PROVIDER=shruti. Whisper does not provide a verified Meitei model here.")
     suffix=Path(file.filename or "recording.webm").suffix or ".webm"
     tmp_path=None
     try:
         with tempfile.NamedTemporaryFile(delete=False,suffix=suffix) as tmp:
             tmp.write(raw); tmp_path=tmp.name
         async with _whisper_lock:
-            if ASR_PROVIDER == "shruti":
+            if ASR_PROVIDER == "shruti" or language == "mni":
                 global _shruti_asr
                 try:
                     from shruti_onnx import Shruti
