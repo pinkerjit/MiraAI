@@ -68,7 +68,9 @@ def main() -> None:
             "review_status": "unreviewed",
             "notes": "MWirelabs Meitei Monolingual Corpus. CC BY-SA 4.0. Preserve attribution; identify changes and keep adaptations under ShareAlike terms. Imported as supplied; native-speaker review required.",
         })
-        if len(batch) >= args.batch_size:
+        target = min(args.batch_size, args.limit - total) if args.limit else args.batch_size
+        if len(batch) >= target:
+            batch = batch[:target]
             result = post_batch(args.mira_url, args.username, args.password, batch)
             total += result["received"]
             inserted += result["inserted"]
