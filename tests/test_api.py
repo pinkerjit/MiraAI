@@ -189,6 +189,26 @@ class MiraApiTests(unittest.TestCase):
         duplicate=self.client.post("/api/auth/register",json=body,headers={"X-CSRF-Token":csrf})
         self.assertEqual(duplicate.status_code,409)
 
+    def test_model_discovery_endpoint_is_available_when_ollama_is_offline(self):
+        response = self.client.get("/api/models")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("models", response.json())
+        self.assertIn("default", response.json())
+
+    def test_image_generation_requires_configured_local_provider(self):
+        with patch.object(mira, "MIRA_IMAGE_URL", ""):
+            response = self.client.post("/api/images/generate", json={"prompt":"A glowing glass orchid"})
+        self.assertEqual(response.status_code, 503)
+
+    def test_web_search_requires_configured_search_provider(self):
+        with patch.object(mira, "MIRA_SEARCH_URL", ""):
+            response = self.client.post("/api/chat/stream", json={
+                "messages":[{"role":"user","content":"Find recent research on Manipuri OCR"}],
+                "web_search":True
+            })
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("SearXNG", response.json()["detail"])
+
 
 if __name__ == "__main__":
     unittest.main()
