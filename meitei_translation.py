@@ -12,7 +12,7 @@ def _phrase_boundary_is_clean(matches, left_index, right_index, text):
     """Only compose adjacent words separated by whitespace, never punctuation."""
     for index in range(left_index, right_index - 1):
         between = text[matches[index].end():matches[index + 1].start()]
-        if not between or not between.isspace():
+        if not between or not between.strip(" \\t") == "":
             return False
     return True
 
