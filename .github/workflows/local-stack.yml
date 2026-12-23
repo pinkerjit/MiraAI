@@ -1,0 +1,29 @@
+name: Local stack checks
+on:
+  pull_request:
+  push:
+    branches: [main, local-ai-stack]
+jobs:
+  syntax-and-compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check Python syntax
+        run: python -m compileall -q app.py
+      - name: Check browser JavaScript syntax
+        run: |
+          node --check static/app.js
+          node --check static/advanced.js
+          node --check static/voice.js
+          node --check static/admin.js
+          node --check static/admin-voice.js
+      - name: Validate Compose configuration
+        run: |
+          cp .env.local.example .env.local
+          docker compose config --quiet
