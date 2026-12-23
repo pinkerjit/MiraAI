@@ -132,3 +132,10 @@ The current 30,000 target is not a claim of 30,000 imported or reviewed records.
 ## Android build and mobile status
 
 The native Android starter lives in `android/` and its debug APK compile is checked by [Android build workflow](.github/workflows/android-build.yml). The native iOS starter lives in `ios/MiraAI/`. Neither client has yet been validated on a physical device or released through an app store. See [ANDROID_APP.md](ANDROID_APP.md) and [VOICE_PRODUCTIVITY_CLOUD_ROADMAP.md](VOICE_PRODUCTIVITY_CLOUD_ROADMAP.md) for current boundaries and next steps.
+
+
+## Admin authenticator-app two-factor authentication
+
+Admin login supports optional RFC 6238 TOTP codes from standard authenticator apps. To require it, generate a unique Base32 secret (for example with Python's secrets.token_bytes(20) and base64.b32encode), store it only in the server's secret environment as MIRA_ADMIN_TOTP_SECRET, and set MIRA_ADMIN_TOTP_REQUIRED=true. Add the same secret manually to an authenticator app as a time-based six-digit code. Do not commit the secret, put it in a public issue, or send it in chat. Use HTTPS and restrict access to the server environment.
+
+When enabled, username and password alone cannot create an admin session. A valid six-digit code is required; accepted time-step counters are stored in SQLite so a code cannot be replayed, including across concurrent workers using the same database. If the secret is missing or malformed, login fails closed. Keep a secure copy of the secret: there is no self-service enrollment, QR setup, or recovery-code flow in this milestone. With the setting left false, existing admin login behavior is unchanged.
