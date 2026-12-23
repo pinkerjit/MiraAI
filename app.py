@@ -169,7 +169,7 @@ class AdminLogin(BaseModel):
 def _totp_code(secret: str, counter: int) -> str:
     """RFC 6238 TOTP using HMAC-SHA1 and a 30-second time step."""
     import struct
-    normalized = re.sub(r"\\s+", "", secret).upper()
+    normalized = secret.replace(" ", "").upper()
     key = base64.b32decode(normalized + "=" * ((8 - len(normalized) % 8) % 8), casefold=True)
     digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
     offset = digest[-1] & 0x0F
@@ -178,7 +178,7 @@ def _totp_code(secret: str, counter: int) -> str:
 
 
 def _verify_admin_totp(secret: str, supplied: str, now: float | None = None):
-    if not re.fullmatch(r"[0-9]{6}", supplied or ""):
+    if len(supplied or "") != 6 or not supplied.isascii() or not supplied.isdigit():
         return None
     try:
         base_counter = int((time.time() if now is None else now) // 30)
