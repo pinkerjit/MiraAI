@@ -7,6 +7,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 import app as mira
+import auth as account_auth
 
 
 class MiraApiTests(unittest.TestCase):
@@ -17,12 +18,15 @@ class MiraApiTests(unittest.TestCase):
         self.user_patch = patch.object(mira, "ADMIN_USERNAME", "test-admin")
         self.password_patch = patch.object(mira, "ADMIN_PASSWORD", "test-password")
         self.db_patch.start()
+        self.auth_db_patch = patch.object(account_auth, "DB_PATH", self.db_path)
+        self.auth_db_patch.start()
         self.user_patch.start()
         self.password_patch.start()
         self.client = TestClient(mira.app)
 
     def tearDown(self):
         self.client.close()
+        self.auth_db_patch.stop()
         self.password_patch.stop()
         self.user_patch.stop()
         self.db_patch.stop()
@@ -143,6 +147,46 @@ class MiraApiTests(unittest.TestCase):
             })
         self.assertEqual(response.status_code, 503)
         self.assertIn("local Ollama provider", response.json()["detail"])
+
+    def test_account_registration_login_profile_and_logout(self):
+        created = self.client.post("/api/auth/register", json={
+            "email":"person@example.com","password":"a-long-secure-password-123","display_name":"Mira User"
+        })
+        self.assertEqual(created.status_code, 200)
+        self.assertTrue(created.json()["authenticated"])
+        self.assertTrue(self.client.cookies.get("mira_session"))
+        self.assertTrue(self.client.cookies.get("mira_csrf"))
+        csrf = self.client.cookies.get("mira_csrf")
+        profile = self.client.get("/api/auth/me")
+        self.assertEqual(profile.json()["user"]["email"], "person@example.com")
+        blocked = self.client.patch("/api/auth/profile", json={"display_name":"Changed"})
+        self.assertEqual(blocked.status_code, 403)
+        updated = self.client.patch("/api/auth/profile", json={"display_name":"Changed"}, headers={"X-CSRF-Token":csrf})
+        self.assertEqual(updated.status_code, 200)
+        logged_out = self.client.post("/api/auth/logout", headers={"X-CSRF-Token":csrf})
+        self.assertEqual(logged_out.status_code, 200)
+        denied = self.client.get("/api/auth/me")
+        self.assertEqual(denied.status_code, 401)
+        signed_in = self.client.post("/api/auth/login", json={"email":"person@example.com","password":"a-long-secure-password-123"})
+        self.assertEqual(signed_in.status_code, 200)
+
+    def test_account_conversations_are_user_scoped(self):
+        self.client.post("/api/auth/register", json={"email":"one@example.com","password":"secure-password-12345","display_name":"One"})
+        csrf = self.client.cookies.get("mira_csrf")
+        saved = self.client.put("/api/auth/conversations/chat-1", json={"title":"Private","messages":[{"role":"user","content":"secret"}]}, headers={"X-CSRF-Token":csrf})
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(len(self.client.get("/api/auth/conversations").json()), 1)
+        self.client.post("/api/auth/logout", headers={"X-CSRF-Token":csrf})
+        self.client.post("/api/auth/register", json={"email":"two@example.com","password":"another-password-1234","display_name":"Two"})
+        self.assertEqual(self.client.get("/api/auth/conversations").json(), [])
+
+    def test_account_password_policy_and_duplicate_registration(self):
+        weak = self.client.post("/api/auth/register", json={"email":"weak@example.com","password":"short","display_name":"Weak"})
+        self.assertEqual(weak.status_code, 422)
+        body={"email":"unique@example.com","password":"long-password-12345","display_name":"Unique"}
+        self.assertEqual(self.client.post("/api/auth/register",json=body).status_code,200)
+        duplicate=self.client.post("/api/auth/register",json=body)
+        self.assertEqual(duplicate.status_code,409)
 
 
 if __name__ == "__main__":
