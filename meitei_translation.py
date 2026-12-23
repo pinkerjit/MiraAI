@@ -1,11 +1,21 @@
 """Conservative phrase-level retrieval for English-to-Meitei translation."""
 import re
+import unicodedata
 
-_WORD = re.compile(r"[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*")
+# Preserve original text spans while normalizing equivalent Unicode forms for matching.
+_WORD = re.compile(r"[^\W_]+(?:['’‘ʼ＇\-‐‑‒–—][^\W_]+)*", re.UNICODE)
+_TOKEN_TRANSLATION = str.maketrans({
+    "’": "'", "‘": "'", "ʼ": "'", "＇": "'",
+    "‐": "-", "‑": "-", "‒": "-", "–": "-", "—": "-",
+})
+
+
+def _normalize_token(value):
+    return unicodedata.normalize("NFKC", value or "").translate(_TOKEN_TRANSLATION).casefold()
 
 
 def _tokens(value):
-    return [match.group(0).casefold() for match in _WORD.finditer(value or "")]
+    return [_normalize_token(match.group(0)) for match in _WORD.finditer(value or "")]
 
 
 def _phrase_boundary_is_clean(matches, left_index, right_index, text):
@@ -49,12 +59,12 @@ def translate_english_segments(text, entries, target_script):
         best_end = position
         ambiguous_end = position
         for end in range(len(matches), position, -1):
-            key = tuple(m.group(0).casefold() for m in matches[position:end])
+            key = tuple(_normalize_token(m.group(0)) for m in matches[position:end])
             if key in ambiguous_keys and _phrase_boundary_is_clean(matches, position, end, text):
                 ambiguous_end = end
                 break
         for end in range(len(matches), position, -1):
-            key = tuple(m.group(0).casefold() for m in matches[position:end])
+            key = tuple(_normalize_token(m.group(0)) for m in matches[position:end])
             if key not in index:
                 continue
             if not _phrase_boundary_is_clean(matches, position, end, text):

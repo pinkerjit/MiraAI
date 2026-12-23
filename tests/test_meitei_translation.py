@@ -132,6 +132,25 @@ class MeiteiTranslationBoundaryTests(unittest.TestCase):
         self.assertEqual(result["result"], "ꯈꯨꯔꯨꯝꯖꯔꯤ")
         self.assertEqual(result["matched_phrases"], 1)
         self.assertEqual(result["matched_words"], 2)
+    def test_unicode_apostrophe_and_case_variants_match_without_reformatting_target(self):
+        entries = [{**self.entries[0], "english_text": "don't stop", "meitei_text": "ꯑꯃ"}]
+        result = translate_english_segments("DON’T   STOP!", entries, "Meitei Mayek")
+        self.assertEqual(result["result"], "ꯑꯃ!")
+        self.assertEqual(result["matched_words"], 2)
+        self.assertEqual(result["coverage_percent"], 100.0)
+
+    def test_hyphen_variants_match_and_original_surrounding_text_is_preserved(self):
+        entries = [{**self.entries[0], "english_text": "well-known", "meitei_text": "ꯑꯃ"}]
+        result = translate_english_segments("(WELL‑KNOWN), indeed.", entries, "Meitei Mayek")
+        self.assertEqual(result["result"], "(ꯑꯃ), indeed.")
+        self.assertEqual(result["matched_words"], 1)
+
+    def test_unicode_letters_are_tokenized_instead_of_dropped(self):
+        entries = [{**self.entries[0], "english_text": "café mañana", "meitei_text": "ꯑꯃ"}]
+        result = translate_english_segments("CAFÉ   MAÑANA.", entries, "Meitei Mayek")
+        self.assertEqual(result["result"], "ꯑꯃ.")
+        self.assertEqual(result["total_words"], 2)
+        self.assertEqual(result["coverage_percent"], 100.0)
 
 
 if __name__ == "__main__":
