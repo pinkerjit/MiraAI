@@ -24,6 +24,7 @@ WHISPER_MODEL = os.getenv("MIRA_WHISPER_MODEL", "small")
 WHISPER_DEVICE = os.getenv("MIRA_WHISPER_DEVICE", "cpu")
 WHISPER_COMPUTE = os.getenv("MIRA_WHISPER_COMPUTE", "int8")
 WHISPER_ROOT = os.getenv("WHISPER_DOWNLOAD_ROOT", str(BASE_DIR / "models" / "whisper"))
+ASR_PROVIDER = os.getenv("MIRA_ASR_PROVIDER", "faster-whisper").strip().lower()
 PIPER_MODEL = os.getenv("MIRA_PIPER_MODEL", str(BASE_DIR / "models" / "piper" / "en_US-lessac-medium.onnx"))
 MIRA_SEARCH_URL = os.getenv("MIRA_SEARCH_URL", "").strip().rstrip("/")
 MIRA_IMAGE_URL = os.getenv("MIRA_IMAGE_URL", "").strip().rstrip("/")
@@ -440,7 +441,7 @@ async def health():
         pass
     return {"app":"ok","provider":"Ollama (local)" if PROVIDER=="ollama" else PROVIDER,
             "configured":ollama_ok,"model":MIRA_MODEL,"models":models,
-            "speech_to_text":"faster-whisper (lazy-loaded)",
+            "speech_to_text":("Shruti Manipuri (lazy-loaded)" if ASR_PROVIDER=="shruti" else "faster-whisper (lazy-loaded)"),
             "text_to_speech":"Piper" if Path(PIPER_MODEL).exists() else "Piper voice not installed",
             "offline_ready":ollama_ok and MIRA_MODEL in models}
 
@@ -612,6 +613,7 @@ async def chat_stream(payload: ChatRequest, request: Request):
 
 
 _whisper = None
+_shruti_asr = None
 _whisper_lock = asyncio.Lock()
 
 @app.post("/api/voice/transcribe")
@@ -621,25 +623,48 @@ async def transcribe(file: UploadFile = File(...), language: str = Form("auto"))
         raise HTTPException(415,"Unsupported audio format.")
     raw=await file.read()
     if not raw or len(raw)>25*1024*1024: raise HTTPException(413,"Audio must be between 1 byte and 25 MB.")
-    try:
-        from faster_whisper import WhisperModel
-    except ImportError:
-        raise HTTPException(503,"Speech recognition is not installed. Install requirements-local.txt.")
+    if ASR_PROVIDER not in {"faster-whisper", "shruti"}:
+        raise HTTPException(503, "Unknown speech-recognition provider. Set MIRA_ASR_PROVIDER to faster-whisper or shruti.")
+    if language == "mni" and ASR_PROVIDER != "shruti":
+        raise HTTPException(503, "Meitei recognition requires MIRA_ASR_PROVIDER=shruti. Whisper does not provide a verified Meitei model here.")
     suffix=Path(file.filename or "recording.webm").suffix or ".webm"
     tmp_path=None
     try:
         with tempfile.NamedTemporaryFile(delete=False,suffix=suffix) as tmp:
             tmp.write(raw); tmp_path=tmp.name
         async with _whisper_lock:
+            if ASR_PROVIDER == "shruti":
+                global _shruti_asr
+                try:
+                    from shruti_onnx import Shruti
+                except ImportError:
+                    raise HTTPException(503, "Shruti Meitei recognition is not installed. Rebuild with requirements-local.txt.")
+                if _shruti_asr is None:
+                    _shruti_asr = await asyncio.to_thread(Shruti.load, "mni")
+                if language == "en":
+                    result = await asyncio.to_thread(_shruti_asr.transcribe, tmp_path, language="en")
+                else:
+                    result = await asyncio.to_thread(_shruti_asr.transcribe, tmp_path)
+                transcript = result.get("text", "") if isinstance(result, dict) else str(result)
+                detected = result.get("language", "mni") if isinstance(result, dict) else "mni"
+                return {"text": transcript.strip(), "language": detected, "language_probability": None,
+                        "model": "Shruti Manipuri", "provider": "shruti", "script": "Meitei Mayek"}
+            try:
+                from faster_whisper import WhisperModel
+            except ImportError:
+                raise HTTPException(503,"Speech recognition is not installed. Install requirements-local.txt.")
+            global _whisper
             if _whisper is None:
                 _whisper=WhisperModel(WHISPER_MODEL,device=WHISPER_DEVICE,compute_type=WHISPER_COMPUTE,download_root=WHISPER_ROOT)
             opts={"beam_size":3,"vad_filter":True}
             if language and language!="auto": opts["language"]=language
-            segments,info=_whisper.transcribe(tmp_path,**opts)
-            text=" ".join(s.text.strip() for s in segments).strip()
-        return {"text":text,"language":info.language,"language_probability":info.language_probability,"model":WHISPER_MODEL}
+            segments,info=await asyncio.to_thread(lambda: _whisper.transcribe(tmp_path,**opts))
+            transcript=" ".join(s.text.strip() for s in segments).strip()
+        return {"text":transcript,"language":info.language,"language_probability":info.language_probability,
+                "model":WHISPER_MODEL,"provider":"faster-whisper"}
     except HTTPException: raise
-    except Exception as exc: raise HTTPException(500,"Local transcription failed. Check ffmpeg and the Whisper model installation.")
+    except Exception:
+        raise HTTPException(500,"Local transcription failed. Check the selected ASR model, audio decoder and model installation.")
     finally:
         if tmp_path:
             try: os.unlink(tmp_path)
