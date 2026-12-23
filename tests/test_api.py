@@ -45,6 +45,38 @@ class MiraApiTests(unittest.TestCase):
         self.assertTrue(csrf)
         return {"X-CSRF-Token": csrf}
 
+
+    def test_language_dataset_filters_by_script_and_review_status(self):
+        headers = self.admin_headers()
+        response = self.client.post("/api/admin/language-dataset/import", headers=headers, json=[
+            {"entry_type":"word","meitei_text":"ꯃꯤꯇꯩ","english_text":"Meitei","transliteration":"Meitei",
+             "script":"Meitei Mayek","category":"word","source":"curated-source","license":"MIT","review_status":"reviewed"},
+            {"entry_type":"word","meitei_text":"মৈতৈ","english_text":"Meitei","transliteration":"",
+             "script":"Bengali script","category":"word","source":"curated-source","license":"MIT","review_status":"unreviewed"}
+        ])
+        self.assertEqual(response.status_code, 200)
+        filtered = self.client.get("/api/admin/language-dataset?entry_type=word&script=Meitei+Mayek&review_status=reviewed")
+        self.assertEqual(filtered.status_code, 200)
+        self.assertEqual(len(filtered.json()), 1)
+        self.assertEqual(filtered.json()[0]["script"], "Meitei Mayek")
+        self.assertEqual(filtered.json()[0]["review_status"], "reviewed")
+
+    def test_language_dataset_rejects_invalid_review_filter_and_pagination(self):
+        self.admin_headers()
+        invalid_status = self.client.get("/api/admin/language-dataset?review_status=approved")
+        self.assertEqual(invalid_status.status_code, 400)
+        invalid_page = self.client.get("/api/admin/language-dataset?offset=-1")
+        self.assertEqual(invalid_page.status_code, 400)
+
+    def test_admin_language_review_editor_is_present_and_requires_confirmation(self):
+        response = self.client.get("/static/admin.html")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("datasetReviewEditor", response.text)
+        script = self.client.get("/static/admin.js")
+        self.assertEqual(script.status_code, 200)
+        self.assertIn("fluent Meitei reviewer checked", script.text)
+        self.assertIn("datasetPrevious", script.text)
+
     def test_device_voice_pitch_control_is_available(self):
         response = self.client.get("/static/voice.js")
         self.assertEqual(response.status_code, 200)
