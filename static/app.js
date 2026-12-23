@@ -133,9 +133,12 @@
       if (!answer.trim()) throw new Error("The local model returned an empty response.");
       waiting.remove(); c.messages.push({ role: "assistant", content: answer }); renderMessage("assistant", answer); persistActive();
     } catch (error) {
-      waiting.remove(); const message = "I couldn't connect: " + error.message; renderMessage("assistant", message);
-      toast(error.message);
-    } finally { setBusy(false); promptEl.focus(); }
+      if (error.name === "AbortError") {
+        const partial = activeAnswer.trim(); waiting.remove();
+        if (partial) { c.messages.push({ role: "assistant", content: partial }); renderMessage("assistant", partial); persistActive(); }
+        toast("Generation stopped.");
+      } else { waiting.remove(); const message = "Request failed: " + error.message; renderMessage("assistant", message); toast(error.message); }
+    } finally { activeController = null; setBusy(false); promptEl.focus(); }
   }
   $("sendBtn").addEventListener("click", () => sendMessage(promptEl.value));
   $("stopBtn").addEventListener("click", () => { if (activeController) activeController.abort(); });
