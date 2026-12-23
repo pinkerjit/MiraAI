@@ -23,5 +23,23 @@
  });
  $("clear").addEventListener("click",()=>{$("inputText").value="";$("result").textContent="Your result will appear here.";$("method").textContent="";});
  $("copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("result").textContent);$("method").textContent="Result copied.";}catch{$("method").textContent="Copy is unavailable in this browser context.";}});
+
+ const convertSource=$("convertSource"), convertTarget=$("convertTarget");
+ function syncConversionDirection(){
+  convertTarget.value=convertSource.value==="Meitei Mayek"?"Bengali script":"Meitei Mayek";
+ }
+ convertSource.addEventListener("change",syncConversionDirection);
+ convertTarget.addEventListener("change",()=>{convertSource.value=convertTarget.value==="Meitei Mayek"?"Bengali script":"Meitei Mayek";});
+ $("convertRun").addEventListener("click",async()=>{
+  const text=$("convertInput").value.trim(); if(!text){$("convertNotice").textContent="Enter text first.";return;}
+  $("convertRun").disabled=true;$("convertRun").textContent="Converting…";
+  try{
+   const response=await fetch("/api/language/convert-script",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,source_script:convertSource.value,target_script:convertTarget.value})});
+   const data=await response.json();if(!response.ok)throw new Error(data.detail||"Conversion failed");
+   $("convertResult").textContent=data.result;
+   $("convertNotice").textContent=data.warning+(data.unsupported_characters?.length?" Unsupported/preserved characters: "+data.unsupported_characters.join(" "):" No unsupported characters detected by this limited table.");
+  }catch(e){$("convertResult").textContent=e.message;$("convertNotice").textContent="No guessed fallback was used.";}
+  finally{$("convertRun").disabled=false;$("convertRun").textContent="Convert script";}
+ });
  loadStatus();
 })();
