@@ -221,6 +221,39 @@ class MiraApiTests(unittest.TestCase):
         self.assertEqual(response.json()["provider"], "MWirelabs/ne-ocr")
         self.assertIn("Word/line recogniser", response.json()["warning"])
 
+    def test_meitei_full_page_ocr_returns_detected_lines(self):
+        fake = {
+            "text": "ꯃꯤꯇꯩ\\nꯂꯩꯄꯥꯛ",
+            "lines": ["ꯃꯤꯇꯩ", "ꯂꯩꯄꯥꯛ"],
+            "detected_words": 2,
+            "recognised_words": 2,
+            "page_width": 1200,
+            "page_height": 1600,
+        }
+        with (patch.object(mira, "MIRA_OCR_PROVIDER", "ne-ocr"),
+              patch.object(mira, "_ne_ocr_full_page_predict", return_value=fake)):
+            response = self.client.post("/api/language/ocr/full-page",
+                files={"file":("page.png",b"mock-image","image/png")},
+                data={"script":"Meitei Mayek"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["lines"], fake["lines"])
+        self.assertEqual(response.json()["detected_words"], 2)
+        self.assertIn("docTR DBNet", response.json()["provider"])
+        self.assertIn("Experimental full-page pipeline", response.json()["warning"])
+
+    def test_meitei_full_page_ocr_requires_local_provider(self):
+        with patch.object(mira, "MIRA_OCR_PROVIDER", "external"):
+            response = self.client.post("/api/language/ocr/full-page",
+                files={"file":("page.png",b"mock-image","image/png")},
+                data={"script":"auto"})
+        self.assertEqual(response.status_code, 503)
+
+    def test_meitei_full_page_ocr_rejects_pdf(self):
+        response = self.client.post("/api/language/ocr/full-page",
+            files={"file":("page.pdf",b"%PDF","application/pdf")},
+            data={"script":"auto"})
+        self.assertEqual(response.status_code, 415)
+
     def test_meitei_ocr_requires_configured_provider(self):
         with (patch.object(mira, "MIRA_OCR_PROVIDER", "external"), patch.object(mira, "MIRA_OCR_URL", "")):
             response = self.client.post("/api/language/ocr",

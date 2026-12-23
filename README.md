@@ -204,3 +204,12 @@ Mira can use [MWire Labs NE-OCR](https://huggingface.co/MWirelabs/ne-ocr), relea
 To enable it on the Mira host, install the optional dependencies with `pip install -r requirements-ocr.txt`, then set `MIRA_OCR_PROVIDER=ne-ocr` and restart Mira. The first OCR request downloads the model weights (about 344 MB) and vocabulary from Hugging Face; later requests use the cached files. In Docker, install this optional requirements file in a custom image build if you want the model included; it is intentionally not part of the default image because PyTorch is large. Inference currently runs on CPU.
 
 The model card's published character-accuracy figures are benchmark claims from its authors, not a Mira validation result. Mira does not produce confidence scores for this model. Review every result with a fluent Meitei reader before using it in a document or dataset.
+
+
+## Experimental full-page Meitei OCR
+
+The Language Lab adds a full-page image workflow when `MIRA_OCR_PROVIDER=ne-ocr`. It uses docTR's pretrained DBNet MobileNetV3 text detector (Apache-2.0) to locate word regions, then sends each crop to MWirelabs NE-OCR (CC BY 4.0) for Meitei Mayek or Bengali-script recognition. The detector is language/script agnostic at the region-localisation stage; NE-OCR performs the script recognition. docTR's documented detection predictor returns word boxes in page-relative coordinates ([docTR standalone predictors](https://mindee.github.io/doctr/latest/user_guide/standalone_predictors.html)).
+
+Install the same optional dependencies with `pip install -r requirements-ocr.txt`. The first full-page scan also downloads docTR's pretrained detector weights. Use a sharp, upright JPG, PNG, WEBP, TIFF or BMP image (max 10 MB and 40 megapixels). The current implementation limits each page to 200 detected regions and runs on CPU; full-page requests have a 300-second timeout and a separate rate limit. PDF files, multi-page documents, rotated-page correction, columns/layout understanding and handwritten text are not supported.
+
+This is an experimental detection-plus-recognition pipeline, not a verified production OCR system. Generic text detection may miss stylised or low-contrast Meitei characters; word grouping and reading order may be imperfect. The NE-OCR model is applied independently to each detected word crop. Inspect and correct all output with a fluent Meitei reader before use. Mira processes the uploaded image in memory and does not save it.
