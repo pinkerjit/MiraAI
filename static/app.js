@@ -34,7 +34,8 @@
     const list = $("conversationList"); if (!list) return;
     list.replaceChildren();
     conversations.sort((a, b) => b.updatedAt - a.updatedAt);
-    conversations.forEach((c) => {
+    const query = $("conversationSearch").value.trim().toLowerCase();
+    conversations.filter(c => !query || (c.title + " " + c.messages.map(m => m.content).join(" ")).toLowerCase().includes(query)).forEach((c) => {
       const item = document.createElement("div"); item.className = "conversation-item" + (c.id === activeId ? " active" : "");
       const open = document.createElement("button"); open.type = "button"; open.className = "conversation-open";
       open.textContent = c.title || "New conversation"; open.title = c.title || "New conversation";
