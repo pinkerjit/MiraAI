@@ -3,7 +3,7 @@ import re
 import unicodedata
 
 # Preserve original text spans while normalizing equivalent Unicode forms for matching.
-_WORD = re.compile(r"[^\\W_]+(?:['’‘ʼ＇\\-‐‑‒–—][^\\W_]+)*", re.UNICODE)
+_WORD = re.compile(r"[^\W_]+(?:['’‘ʼ＇\-‐‑‒–—][^\W_]+)*", re.UNICODE)
 _TOKEN_TRANSLATION = str.maketrans({
     "’": "'", "‘": "'", "ʼ": "'", "＇": "'",
     "‐": "-", "‑": "-", "‒": "-", "–": "-", "—": "-",
