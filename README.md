@@ -155,3 +155,10 @@ Tune per-minute limits with `MIRA_CHAT_LIMIT`, `MIRA_TRANSCRIBE_LIMIT`, `MIRA_SP
 Admin login can require RFC 6238 TOTP codes from standard authenticator apps. Generate a unique Base32 secret on the server, store it only in the server environment as `MIRA_ADMIN_TOTP_SECRET`, and set `MIRA_ADMIN_TOTP_REQUIRED=true`. Configure the same secret manually in your authenticator app as a time-based six-digit code. Never commit the secret or share it in chat.
 
 When enabled, username and password alone cannot create an admin session. Accepted time-step counters are stored in SQLite and updated in a serialized transaction to prevent code replay, including concurrent attempts. Missing or malformed secrets fail closed. This milestone does not include self-service enrollment, QR provisioning, or recovery codes; keep a secure backup of the secret. With the setting false, existing admin login remains unchanged.
+
+
+## Meitei speech recognition (Shruti)
+
+Mira can use the Apache-2.0 Shruti Manipuri model through the optional `shruti-onnx` package. It recognises Manipuri/Meitei and English speech and emits Meitei in Meitei Mayek. Select **Meitei / Manipuri** in the app language selector and configure `MIRA_ASR_PROVIDER=shruti` in the server environment. Rebuild the container after changing local requirements. The first transcription downloads the model; later use can work offline with the model cached. Audio is processed by the Mira host server, not by the iPhone browser in this integration.
+
+The default remains `faster-whisper`. If Meitei is selected while that provider is active, Mira returns a clear 503 rather than pretending Whisper supports Meitei. This integration is an initial model path, not a claim of native-speaker accuracy: test with varied speakers, dialects, code-switching and real microphone recordings before production use. Shruti's published evaluation is limited and reports known weaknesses; see [Shruti Manipuri](https://udgamlabs.com/models/shruti/manipuri) and the [Shruti source repository](https://github.com/udgamlabs/shruti). Model and runtime are Apache-2.0.

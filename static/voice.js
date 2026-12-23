@@ -67,7 +67,7 @@
         const ext = type.includes("mp4") ? "m4a" : type.includes("wav") ? "wav" : "webm";
         const data = new FormData(); data.append("file", blob, "mira-recording." + ext);
         const selected = $("language")?.value || "auto";
-        data.append("language", selected === "English" ? "en" : selected === "Hindi" ? "hi" : "auto");
+        data.append("language", selected === "English" ? "en" : selected === "Hindi" ? "hi" : selected === "Manipuri" ? "mni" : "auto");
         try {
           const response = await fetch("/api/voice/transcribe", { method: "POST", body: data });
           const result = await response.json();
@@ -135,7 +135,7 @@
         const ext = type.includes("mp4") ? "m4a" : type.includes("wav") ? "wav" : "webm";
         const data = new FormData(); data.append("file", blob, "mira-recording." + ext);
         const selected = $("language")?.value || "auto";
-        data.append("language", selected === "English" ? "en" : selected === "Hindi" ? "hi" : "auto");
+        data.append("language", selected === "English" ? "en" : selected === "Hindi" ? "hi" : selected === "Manipuri" ? "mni" : "auto");
         try {
           const response = await fetch("/api/voice/transcribe", { method: "POST", body: data });
           const result = await response.json();
