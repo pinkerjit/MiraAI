@@ -8,9 +8,7 @@ services:
     volumes:
       - ollama_models:/root/.ollama
     ports:
-      # Keep Ollama private to this computer; only Mira's backend needs it.
       - "127.0.0.1:11434:11434"
-
   mira:
     build: .
     container_name: mira-local
@@ -26,10 +24,26 @@ services:
       WHISPER_DOWNLOAD_ROOT: /app/models/whisper
       MIRA_PIPER_MODEL: /app/models/piper/en_US-lessac-medium.onnx
     ports:
-      # Accessible to devices on your private Wi-Fi. Do not port-forward this port.
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./data:/app/data
       - ./models:/app/models
+  caddy:
+    image: caddy:2-alpine
+    container_name: mira-https
+    restart: unless-stopped
+    depends_on:
+      - mira
+    env_file:
+      - .env.local
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
 volumes:
   ollama_models:
+  caddy_data:
+  caddy_config:
