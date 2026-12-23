@@ -94,3 +94,9 @@ Use [MEITEI_DATASET_IMPORT.md](MEITEI_DATASET_IMPORT.md) and run `python scripts
 ## Final feature integration plan
 
 The complete staged feature inventory is maintained in [FINAL_FEATURE_PLAN.md](FINAL_FEATURE_PLAN.md). This is a delivery plan, not a claim that every listed capability is implemented. Features are marked by status and must pass their acceptance checks before being described as available.
+
+## Account security foundation
+
+A first-party account portal is available at `/account`. It provides registration, sign-in, PBKDF2-HMAC-SHA256 password hashing, opaque server-side sessions, profile-name updates, session listing/revocation, password change, account export/deletion, and user-scoped conversation storage APIs. Session cookies are HttpOnly and SameSite=Lax; set `MIRA_COOKIE_SECURE=true` behind HTTPS. Unsafe authenticated account requests require the double-submit CSRF token header. Profile images accept validated JPG/PNG/WEBP signatures up to 2 MB.
+
+**Deployment note:** this is an initial account foundation, not a complete public-production security certification. The existing admin endpoints still use their legacy HTTP Basic gate. Email password-reset delivery is disabled until an outbound mail provider and verified reset flow are configured. TOTP/passkeys are not yet implemented. Account conversation APIs exist, but the existing chat browser UI still stores its active workspace in localStorage and has not yet been migrated to automatic account sync. Before public exposure, add shared rate limiting, email verification, recovery delivery, MFA/passkeys, security review and backup/restore testing.
