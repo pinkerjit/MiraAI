@@ -1,103 +1,119 @@
 import os
-from dotenv import load_dotenv
+from pathlib import Path
+
 import httpx
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 load_dotenv()
 
-OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
-KOKORO_URL = os.getenv("KOKORO_URL", "http://localhost:7860")
+BASE_DIR = Path(__file__).resolve().parent
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
 
-app = FastAPI(title="Mira AI Voice Assistant")
+app = FastAPI(title="Mira AI", version="2.0.0")
+
+
+class Message(BaseModel):
+    role: str
+    content: str = Field(min_length=1, max_length=12000)
+
 
 class ChatRequest(BaseModel):
-    messages: list[dict] = Field(min_length=1)
+    messages: list[Message] = Field(min_length=1, max_length=40)
     language: str = "auto"
 
-class TTSRequest(BaseModel):
-    text: str = Field(min_length=1, max_length=4000)
-    voice: str = "af_heart"
 
 @app.get("/api/health")
 async def health():
-    result = {"app": "ok", "ollama": "unavailable", "tts": "unavailable", "model": OLLAMA_MODEL}
-    async with httpx.AsyncClient(timeout=4) as client:
-        try:
-            r = await client.get(f"{OLLAMA_URL}/api/tags")
-            r.raise_for_status()
-            result["ollama"] = "connected"
-            result["model_available"] = any(m.get("name", "").startswith(OLLAMA_MODEL) for m in r.json().get("models", []))
-        except Exception:
-            pass
-        try:
-            r = await client.get(f"{KOKORO_URL}/health/ready")
-            result["tts"] = "connected" if r.is_success else "unavailable"
-        except Exception:
-            try:
-                r = await client.get(f"{KOKORO_URL}/tts/status")
-                result["tts"] = "connected" if r.is_success else "unavailable"
-            except Exception:
-                pass
-    return result
+    return {
+        "app": "ok",
+        "provider": "Gemini",
+        "configured": bool(GEMINI_API_KEY),
+        "model": GEMINI_MODEL,
+    }
+
 
 @app.post("/api/chat")
 async def chat(payload: ChatRequest):
-    system = (
-        "You are Mira, a warm, natural, helpful multilingual voice assistant. "
-        "Reply in the same language the user uses unless they request another language. "
-        "Be conversational and clear. Keep spoken answers concise unless detail is requested. "
-        "Do not claim to perform actions you cannot perform."
+    if not GEMINI_API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="Mira is not connected yet. Add GEMINI_API_KEY to the server environment."
+        )
+
+    system_instruction = (
+        "You are Mira, a warm, thoughtful, natural multilingual personal AI assistant. "
+        "Reply in the language the user uses unless they ask for another language. "
+        "Be helpful, clear and conversational. Keep voice-friendly answers concise unless "
+        "the user asks for detail. Never claim to have performed an action you cannot perform."
     )
-    messages = [{"role": "system", "content": system}]
-    for item in payload.messages[-24:]:
-        role = item.get("role")
-        content = item.get("content")
-        if role in ("user", "assistant") and isinstance(content, str) and content.strip():
-            messages.append({"role": role, "content": content[:12000]})
     if payload.language != "auto":
-        messages[0]["content"] += f" The preferred response language is {payload.language}."
+        system_instruction += f" The user's preferred response language is {payload.language}."
+
+    contents = []
+    for message in payload.messages[-30:]:
+        role = "user" if message.role == "user" else "model"
+        contents.append({"role": role, "parts": [{"text": message.content}]})
+
+    body = {
+        "system_instruction": {"parts": [{"text": system_instruction}]},
+        "contents": contents,
+        "generationConfig": {
+            "temperature": 0.7,
+            "topP": 0.9,
+            "maxOutputTokens": 2048
+        }
+    }
+
     try:
-        async with httpx.AsyncClient(timeout=180) as client:
+        async with httpx.AsyncClient(timeout=90) as client:
             response = await client.post(
-                f"{OLLAMA_URL}/api/chat",
-                json={"model": OLLAMA_MODEL, "messages": messages, "stream": False},
+                GEMINI_URL,
+                params={"key": GEMINI_API_KEY},
+                json=body
             )
-            response.raise_for_status()
-            data = response.json()
-        answer = data.get("message", {}).get("content", "").strip()
+        if response.status_code == 400:
+            raise HTTPException(400, "Gemini could not process that request. Please try rephrasing it.")
+        if response.status_code == 401 or response.status_code == 403:
+            raise HTTPException(502, "Gemini rejected the API key. Check GEMINI_API_KEY in the server settings.")
+        if response.status_code == 429:
+            raise HTTPException(429, "Gemini rate limit reached. Please wait a moment and try again.")
+        response.raise_for_status()
+        data = response.json()
+        candidates = data.get("candidates", [])
+        parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+        answer = "".join(part.get("text", "") for part in parts).strip()
         if not answer:
-            raise HTTPException(502, "The model returned an empty response.")
-        return {"reply": answer, "model": OLLAMA_MODEL}
-    except httpx.ConnectError:
-        raise HTTPException(503, "Ollama is not running. Start Ollama and download the model.")
-    except httpx.HTTPStatusError as e:
-        raise HTTPException(502, f"Ollama error: {e.response.text[:500]}")
+            raise HTTPException(502, "Gemini returned an empty response. Please try again.")
+        return {"reply": answer, "model": GEMINI_MODEL, "provider": "Gemini"}
+    except HTTPException:
+        raise
     except httpx.TimeoutException:
-        raise HTTPException(504, "The model took too long to respond. Try a smaller model.")
+        raise HTTPException(504, "Mira took too long to respond. Please try again.")
+    except httpx.HTTPStatusError:
+        raise HTTPException(502, "The Gemini service returned an error. Please try again later.")
+    except httpx.RequestError:
+        raise HTTPException(502, "Mira could not reach Gemini. Check the server's internet connection.")
 
-@app.post("/api/tts")
-async def tts(payload: TTSRequest):
-    try:
-        async with httpx.AsyncClient(timeout=180) as client:
-            response = await client.post(
-                f"{KOKORO_URL}/tts/generate",
-                json={"text": payload.text, "voice": payload.voice, "output_format": "mp3"},
-            )
-            response.raise_for_status()
-        return Response(content=response.content, media_type="audio/mpeg")
-    except httpx.ConnectError:
-        raise HTTPException(503, "Kokoro TTS is not running. Start the Kokoro Docker container.")
-    except httpx.HTTPStatusError as e:
-        raise HTTPException(502, f"Kokoro TTS error: {e.response.text[:400]}")
-    except httpx.TimeoutException:
-        raise HTTPException(504, "Speech generation timed out.")
 
-app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+
 
 @app.get("/")
 async def home():
-    return FileResponse("static/index.html")
+    return FileResponse(BASE_DIR / "static" / "index.html")
+
+
+@app.get("/manifest.webmanifest")
+async def manifest():
+    return FileResponse(BASE_DIR / "static" / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+@app.get("/sw.js")
+async def service_worker():
+    return FileResponse(BASE_DIR / "static" / "sw.js", media_type="application/javascript")
