@@ -1,0 +1,4 @@
+{$MIRA_LOCAL_HOST} {
+    tls internal
+    reverse_proxy mira:8000
+}
