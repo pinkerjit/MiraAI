@@ -5,7 +5,7 @@ from contextlib import contextmanager
 import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Form
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse\nfrom starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field, field_validator
@@ -209,7 +209,7 @@ async def speak(payload: dict):
             stdin=asyncio.subprocess.PIPE,stdout=asyncio.subprocess.DEVNULL,stderr=asyncio.subprocess.PIPE)
         _,err=await asyncio.wait_for(proc.communicate(text.strip().encode("utf-8")),timeout=90)
         if proc.returncode!=0: raise HTTPException(500,"Piper voice generation failed: "+err.decode("utf-8",errors="ignore")[-300:])
-        return FileResponse(output_path,media_type="audio/wav",filename="mira-voice.wav",background=None)
+        return FileResponse(output_path,media_type="audio/wav",filename="mira-voice.wav",background=BackgroundTask(lambda: Path(output_path).unlink(missing_ok=True)))
     except asyncio.TimeoutError: raise HTTPException(504,"Local speech generation timed out.")
     finally:
         # FileResponse opens the file after returning; use a short-lived response background cleanup.
