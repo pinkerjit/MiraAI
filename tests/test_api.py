@@ -90,6 +90,25 @@ class MiraApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["provider"], "shruti")
 
+    def test_meitei_parler_tts_requires_meitei_language(self):
+        response = self.client.post("/api/voice/speak", json={
+            "text": "ꯃꯤꯇꯩ", "provider": "parler", "language": "auto"
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("language=mni", response.json()["detail"])
+
+    def test_meitei_parler_tts_returns_audio_from_local_generator(self):
+        def fake_generate(text, speaker, speed, pitch, output_path):
+            Path(output_path).write_bytes(b"RIFF-test-wave")
+        with patch.object(mira, "_generate_parler_audio", side_effect=fake_generate):
+            response = self.client.post("/api/voice/speak", json={
+                "text": "ꯃꯤꯇꯩ", "provider": "parler", "language": "mni",
+                "speaker": "Laishram", "speed": "1", "pitch": "1"
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers.get("content-type"), "audio/wav")
+        self.assertTrue(response.content.startswith(b"RIFF"))
+
     def test_voice_script_has_hands_free_conversation_controls(self):
         response = self.client.get("/static/voice.js")
         self.assertEqual(response.status_code, 200)
