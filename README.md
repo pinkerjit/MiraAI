@@ -80,7 +80,7 @@ Run Ollama separately and set `OLLAMA_BASE_URL` to its local address. For Docker
 - This is a local-first computer/server-hosted build, not an on-device AI model for iOS or Android.
 - Safari microphone access on a private LAN may require HTTPS / a trusted certificate. Text chat works without microphone permission.
 - The starter TTS voice is English. Manipuri voices and high-quality Meitei STT require language-specific models/datasets.
-- API rate limits and baseline security headers are included. Limits are per-process and are not a substitute for a shared limiter in a multi-worker/public deployment. Account registration/login and per-process auth rate limits are included; basic HTTP authentication is still the starter admin gate. Before exposing Mira beyond a trusted LAN, add stronger session-based auth, CSRF protection, persistent audit logs, shared rate limiting, monitoring and a security review.
+- The admin workspace uses expiring, opaque cookie sessions; only SHA-256 hashes of session tokens are stored in SQLite. Mutating admin requests require a double-submit CSRF token, and sign-in attempts are rate-limited. Set `MIRA_COOKIE_SECURE=true` for HTTPS deployments. Admin credentials remain environment secrets and must be strong; they are not stored in the user database. Optional passkeys/2FA, account lockout, shared rate limiting, monitoring and a production security review remain outstanding. API rate limits are still per-process and are not a substitute for a shared limiter in a multi-worker/public deployment.
 - Do not import this local stack into a cloud-only builder if the goal is fully offline operation.
 
 
