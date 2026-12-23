@@ -96,11 +96,36 @@
     persistActive(); promptEl.value = ""; promptEl.style.height = "auto"; setBusy(true);
     const waiting = renderMessage("assistant", "Mira is thinking…"); waiting.querySelector(".message-body").classList.add("typing");
     try {
-      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+      const response = await fetch("/api/chat/stream", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: c.messages.slice(-30), language: $("language").value }) });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.detail || "Mira could not get a response.");
-      waiting.remove(); c.messages.push({ role: "assistant", content: data.reply }); renderMessage("assistant", data.reply); persistActive();
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.detail || "Mira could not get a response.");
+      }
+      if (!response.body) throw new Error("This browser does not support streamed responses.");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "", answer = "", finished = false;
+      const output = waiting.querySelector(".message-body > div");
+      const processEvent = (raw) => {
+        const lines = raw.split("\\n");
+        const dataLine = lines.find((line) => line.startsWith("data:"));
+        if (!dataLine) return;
+        const payload = JSON.parse(dataLine.slice(5).trim() || "{}");
+        if (lines.some((line) => line === "event: error")) throw new Error(payload.detail || "Streaming response failed.");
+        if (payload.token) { answer += payload.token; output.textContent = answer; waiting.querySelector(".message-body").classList.remove("typing"); }
+        if (lines.some((line) => line === "event: done")) finished = true;
+      };
+      while (!finished) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split("\\n\\n"); buffer = events.pop();
+        for (const event of events) processEvent(event);
+      }
+      if (buffer.trim()) processEvent(buffer);
+      if (!answer.trim()) throw new Error("The local model returned an empty response.");
+      waiting.remove(); c.messages.push({ role: "assistant", content: answer }); renderMessage("assistant", answer); persistActive();
     } catch (error) {
       waiting.remove(); const message = "I couldn't connect: " + error.message; renderMessage("assistant", message);
       toast(error.message);
