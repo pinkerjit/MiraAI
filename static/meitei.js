@@ -46,7 +46,7 @@
   const file=$("ocrImage").files?.[0];if(!file){$("ocrNotice").textContent="Choose an image first.";return;}
   if(file.size>10*1024*1024){$("ocrNotice").textContent="Image exceeds the 10 MB limit.";return;}
   const form=new FormData();form.append("file",file);form.append("script",$("ocrScript").value);
-  $("ocrRun").disabled=true;$("ocrRun").textContent="Extracting…";$("ocrNotice").textContent="Sending image to configured OCR service…";
+  $("ocrRun").disabled=true;$("ocrRun").textContent="Extracting…";$("ocrNotice").textContent="Sending image to the configured OCR model…";
   try{
    const response=await fetch("/api/language/ocr",{method:"POST",body:form});const data=await response.json();
    if(!response.ok)throw new Error(data.detail||"OCR failed");

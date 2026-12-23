@@ -1,4 +1,4 @@
-import os, base64, sqlite3, hmac, tempfile, subprocess, shutil, asyncio, time, math, secrets, hashlib
+import os, base64, sqlite3, hmac, tempfile, subprocess, shutil, asyncio, time, math, secrets, hashlib, io
 from collections import defaultdict, deque
 from pathlib import Path
 from contextlib import contextmanager
@@ -37,6 +37,9 @@ MIRA_SEARCH_URL = os.getenv("MIRA_SEARCH_URL", "").strip().rstrip("/")
 MIRA_IMAGE_URL = os.getenv("MIRA_IMAGE_URL", "").strip().rstrip("/")
 MIRA_MEITEI_MODEL = os.getenv("MIRA_MEITEI_MODEL", "").strip()
 MIRA_OCR_URL = os.getenv("MIRA_OCR_URL", "").strip().rstrip("/")
+MIRA_OCR_PROVIDER = os.getenv("MIRA_OCR_PROVIDER", "external").strip().lower()
+_ne_ocr_model = None
+_ne_ocr_lock = asyncio.Lock()
 ADMIN_USERNAME = os.getenv("MIRA_ADMIN_USERNAME", "").strip()
 ADMIN_PASSWORD = os.getenv("MIRA_ADMIN_PASSWORD", "")
 app = FastAPI(title="Mira AI Local", version="5.1.0")
@@ -850,6 +853,37 @@ async def meitei_convert_script(payload: MeiteiScriptConvertRequest):
         "warning": "Experimental partial character mapping only. Vowel signs, final consonants, tone marks, conjuncts and context-sensitive orthography are not fully converted. Native-speaker validation is required; review before use."
     }
 
+def _ne_ocr_predict(raw: bytes) -> str:
+    global _ne_ocr_model
+    try:
+        import json, numpy as np, torch
+        from PIL import Image
+        from huggingface_hub import hf_hub_download
+        from doctr.models import vitstr_base
+    except ImportError as exc:
+        raise RuntimeError("NE-OCR dependencies are missing. Install requirements-ocr.txt on the Mira host.") from exc
+    if _ne_ocr_model is None:
+        model_path = hf_hub_download(repo_id="MWirelabs/ne-ocr", filename="ne_ocr_best.pt")
+        vocab_path = hf_hub_download(repo_id="MWirelabs/ne-ocr", filename="ne_ocr_vocab.json")
+        with open(vocab_path, encoding="utf-8") as f: vocab_data = json.load(f)
+        vocab = "".join(vocab_data["vocab"][1:])
+        model = vitstr_base(pretrained=False, vocab=vocab)
+        model.load_state_dict(torch.load(model_path, map_location="cpu", weights_only=True))
+        model.eval()
+        _ne_ocr_model = model
+    with Image.open(io.BytesIO(raw)) as opened:
+        if opened.width * opened.height > 40000000:
+            raise ValueError("Image dimensions exceed the 40-megapixel safety limit.")
+        image = opened.convert("RGB")
+    image.thumbnail((128, 32), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGB", (128, 32), "white")
+    canvas.paste(image, ((128-image.width)//2, (32-image.height)//2))
+    tensor = torch.from_numpy(np.asarray(canvas, dtype=np.float32)/255.0).permute(2,0,1).unsqueeze(0)
+    with torch.inference_mode(): output = _ne_ocr_model(tensor)
+    preds = output.get("preds") if isinstance(output, dict) else None
+    return str(preds[0][0]).strip() if preds and preds[0] else ""
+
+
 @app.post("/api/language/ocr")
 async def meitei_ocr(file: UploadFile = File(...), script: str = Form("auto")):
     allowed_types = {"image/jpeg", "image/png", "image/webp", "image/tiff", "image/bmp"}
@@ -860,8 +894,18 @@ async def meitei_ocr(file: UploadFile = File(...), script: str = Form("auto")):
     raw = await file.read(10 * 1024 * 1024 + 1)
     if not raw or len(raw) > 10 * 1024 * 1024:
         raise HTTPException(413, "Image must be between 1 byte and 10 MB.")
-    if not MIRA_OCR_URL:
-        raise HTTPException(503, "OCR is not configured. Set MIRA_OCR_URL to a local OCR service endpoint that accepts multipart field 'file' and form field 'script'.")
+    if MIRA_OCR_PROVIDER == "ne-ocr":
+        try:
+            async with _ne_ocr_lock:
+                extracted = await asyncio.wait_for(asyncio.to_thread(_ne_ocr_predict, raw), timeout=180.0)
+            if not extracted: raise HTTPException(502, "NE-OCR returned no text. Try a tightly cropped word or line image.")
+            return {"text": extracted, "script": script, "confidence": None, "provider": "MWirelabs/ne-ocr", "warning": "Word/line recogniser only (about 32 characters), not full pages. First use downloads ~344 MB. Review with a fluent Meitei reader; no confidence score is available."}
+        except HTTPException: raise
+        except asyncio.TimeoutError: raise HTTPException(504, "NE-OCR timed out.")
+        except RuntimeError as exc: raise HTTPException(503, str(exc))
+        except Exception: raise HTTPException(502, "NE-OCR could not process this image. Check model installation and image format.")
+    if MIRA_OCR_PROVIDER != "external" or not MIRA_OCR_URL:
+        raise HTTPException(503, "Set MIRA_OCR_PROVIDER=ne-ocr and install requirements-ocr.txt, or configure MIRA_OCR_URL for a compatible local OCR service.")
     try:
         async with httpx.AsyncClient(timeout=90.0) as client:
             response = await client.post(
@@ -905,7 +949,7 @@ async def meitei_language_status():
         "translation": "retrieval_plus_optional_local_model" if MIRA_MEITEI_MODEL else "retrieval_only",
         "dedicated_model_configured": bool(MIRA_MEITEI_MODEL),
         "script_conversion": "experimental_partial_character_mapping",
-        "ocr": "configured_provider_unverified" if MIRA_OCR_URL else "not_configured",
+        "ocr": ("MWirelabs_NE_OCR_optional" if MIRA_OCR_PROVIDER == "ne-ocr" else ("configured_provider_unverified" if MIRA_OCR_URL else "not_configured")),
         "native_speaker_evaluation": "not_completed"
     }
 
