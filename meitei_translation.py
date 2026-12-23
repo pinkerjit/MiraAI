@@ -64,7 +64,7 @@ def translate_english_segments(text, entries, target_script):
                 ambiguous_end = end
                 break
         for end in range(len(matches), position, -1):
-            key = tuple(m.group(0).casefold() for m in matches[position:end])
+            key = tuple(_normalize_token(m.group(0)) for m in matches[position:end])
             if key not in index:
                 continue
             if not _phrase_boundary_is_clean(matches, position, end, text):
