@@ -196,6 +196,34 @@ class MiraApiTests(unittest.TestCase):
         self.assertEqual(second.status_code, 429)
         self.assertIn("Retry-After", second.headers)
 
+    def test_auth_login_rate_limit_returns_retry_after(self):
+        registered = self.client.post("/api/auth/register", json={
+            "email": "login-limit@example.com",
+            "password": "long-password-12345",
+            "display_name": "Login Limit",
+        })
+        self.assertEqual(registered.status_code, 200)
+        csrf = self.client.cookies.get("mira_csrf")
+        self.client.post("/api/auth/logout", headers={"X-CSRF-Token": csrf})
+        body = {"email": "login-limit@example.com", "password": "long-password-12345"}
+        with patch.dict(mira.MIRA_RATE_LIMITS, {"/api/auth/login": (1, 60)}):
+            first = self.client.post("/api/auth/login", json=body)
+            self.assertEqual(first.status_code, 200)
+            # A successful login sets a session cookie; subsequent auth mutations
+            # must carry the matching CSRF token so the rate limiter is reached.
+            csrf = self.client.cookies.get("mira_csrf")
+            second = self.client.post("/api/auth/login", json=body, headers={"X-CSRF-Token": csrf})
+        self.assertEqual(second.status_code, 429)
+        self.assertGreaterEqual(int(second.headers["Retry-After"]), 1)
+
+    def test_auth_password_recovery_rate_limit_returns_retry_after(self):
+        with patch.dict(mira.MIRA_RATE_LIMITS, {"/api/auth/password/forgot": (1, 60)}):
+            first = self.client.post("/api/auth/password/forgot")
+            self.assertEqual(first.status_code, 503)
+            second = self.client.post("/api/auth/password/forgot")
+        self.assertEqual(second.status_code, 429)
+        self.assertGreaterEqual(int(second.headers["Retry-After"]), 1)
+
     def test_account_password_policy_and_duplicate_registration(self):
         weak = self.client.post("/api/auth/register", json={"email":"weak@example.com","password":"short","display_name":"Weak"})
         self.assertEqual(weak.status_code, 422)
