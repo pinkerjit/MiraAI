@@ -32,6 +32,11 @@ class MiraAdminClient:
         if body is not None:
             request_headers["Content-Type"] = "application/json"
         request_headers.update(headers or {})
+        # Attach the cookie-jar values explicitly so custom opener wrappers and
+        # urllib implementations preserve the same session semantics.
+        cookie_header = "; ".join(f"{cookie.name}={cookie.value}" for cookie in self.cookies)
+        if cookie_header:
+            request_headers["Cookie"] = cookie_header
         request = urllib.request.Request(
             self.base_url + path, data=body, headers=request_headers,
             method="GET" if body is None else "POST",
