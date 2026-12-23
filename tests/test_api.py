@@ -281,12 +281,20 @@ class MiraApiTests(unittest.TestCase):
                 data={"script":"auto"})
         self.assertEqual(response.status_code, 415)
 
-    def test_meitei_pdf_ocr_requires_local_provider(self):
-        with patch.object(mira, "MIRA_OCR_PROVIDER", "external"):
-            response = self.client.post("/api/language/ocr/pdf",
-                files={"file":("scan.pdf",b"%PDF-1.7 mock","application/pdf")},
-                data={"script":"auto"})
-        self.assertEqual(response.status_code, 503)
+    def test_meitei_pdf_ocr_requires_local_provider_for_scanned_pages(self):
+        from unittest.mock import MagicMock
+        page = MagicMock()
+        page.get_textpage.return_value.get_text_range.return_value = ""
+        page.get_size.return_value = (600, 800)
+        document = MagicMock()
+        document.__len__.return_value = 1
+        document.__getitem__.return_value = page
+        fake_pdfium = MagicMock()
+        fake_pdfium.PdfDocument.return_value = document
+        with (patch.dict("sys.modules", {"pypdfium2": fake_pdfium}),
+              patch.object(mira, "MIRA_OCR_PROVIDER", "external")):
+            with self.assertRaises(RuntimeError):
+                mira._ne_ocr_pdf_predict(b"%PDF-1.7 mock")
 
     def test_meitei_ocr_requires_configured_provider(self):
         with (patch.object(mira, "MIRA_OCR_PROVIDER", "external"), patch.object(mira, "MIRA_OCR_URL", "")):
