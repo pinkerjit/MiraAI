@@ -26,6 +26,8 @@ WHISPER_ROOT = os.getenv("WHISPER_DOWNLOAD_ROOT", str(BASE_DIR / "models" / "whi
 PIPER_MODEL = os.getenv("MIRA_PIPER_MODEL", str(BASE_DIR / "models" / "piper" / "en_US-lessac-medium.onnx"))
 MIRA_SEARCH_URL = os.getenv("MIRA_SEARCH_URL", "").strip().rstrip("/")
 MIRA_IMAGE_URL = os.getenv("MIRA_IMAGE_URL", "").strip().rstrip("/")
+MIRA_MEITEI_MODEL = os.getenv("MIRA_MEITEI_MODEL", "").strip()
+MIRA_OCR_URL = os.getenv("MIRA_OCR_URL", "").strip().rstrip("/")
 ADMIN_USERNAME = os.getenv("MIRA_ADMIN_USERNAME", "").strip()
 ADMIN_PASSWORD = os.getenv("MIRA_ADMIN_PASSWORD", "")
 app = FastAPI(title="Mira AI Local", version="5.1.0")
@@ -188,6 +190,26 @@ class CorpusEntry(BaseModel):
     consent: bool = False
     status: str = "pending"
     notes: str = Field(default="", max_length=1200)
+
+class MeiteiLanguageRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    task: str = "translate"
+    source_script: str = "auto"
+    target_script: str = "English"
+    dialect: str = "standard"
+    @field_validator("task")
+    @classmethod
+    def valid_task(cls, value):
+        if value not in {"translate", "correct"}:
+            raise ValueError("task must be translate or correct.")
+        return value
+    @field_validator("source_script", "target_script")
+    @classmethod
+    def valid_script(cls, value):
+        allowed = {"auto", "English", "Meitei Mayek", "Bengali script", "Romanized Manipuri"}
+        if value not in allowed:
+            raise ValueError("Unsupported script label.")
+        return value
 
 class LanguageEntry(BaseModel):
     entry_type: str
@@ -476,6 +498,80 @@ async def generate_image(payload: ImageRequest):
 @app.get("/api/admin/session")
 async def admin_session(user: str = Depends(require_admin)):
     return {"authenticated":True,"username":user}
+@app.get("/api/language/status")
+async def meitei_language_status():
+    with db() as c:
+        counts = {row["entry_type"]: row["n"] for row in c.execute(
+            "SELECT entry_type,COUNT(*) n FROM language_entries GROUP BY entry_type")}
+        reviewed = c.execute("SELECT COUNT(*) n FROM language_entries WHERE review_status='reviewed'").fetchone()["n"]
+    return {
+        "dataset": {"word":counts.get("word",0),"phrase":counts.get("phrase",0),
+                    "sentence":counts.get("sentence",0),"total":sum(counts.values()),"reviewed":reviewed},
+        "translation": "retrieval_plus_optional_local_model" if MIRA_MEITEI_MODEL else "retrieval_only",
+        "dedicated_model_configured": bool(MIRA_MEITEI_MODEL),
+        "script_conversion": "not_yet_verified",
+        "ocr": "configured_provider" if MIRA_OCR_URL else "not_configured",
+        "native_speaker_evaluation": "not_completed"
+    }
+
+@app.post("/api/language/translate")
+async def meitei_translate(payload: MeiteiLanguageRequest):
+    text = payload.text.strip()
+    if payload.task == "correct":
+        instruction = ("Correct spelling and grammar for Meitei/Manipuri. Preserve the input script "
+                       f"({payload.source_script}) and dialect ({payload.dialect}). Return corrected text, "
+                       "then a short explanation. If uncertain, say so; do not invent certainty.")
+    else:
+        instruction = (f"Translate from {payload.source_script} to {payload.target_script} in standard Meitei/Manipuri. "
+                       f"Dialect: {payload.dialect}. Preserve meaning and names. Keep the requested target script distinct. "
+                       "If you cannot confidently render the requested script, state that limitation instead of mixing scripts.")
+    # Prefer a direct licensed parallel-corpus match; this is retrieval, not a trained translation model.
+    if payload.task == "translate":
+        with db() as c:
+            if payload.source_script == "English" or (payload.source_script == "auto" and all(ord(ch) < 128 for ch in text)):
+                rows = c.execute("""SELECT meitei_text,english_text,script,source,license,review_status
+                    FROM language_entries WHERE lower(trim(english_text))=lower(trim(?))
+                    ORDER BY CASE review_status WHEN 'reviewed' THEN 0 ELSE 1 END,id DESC LIMIT 10""", (text,)).fetchall()
+                if rows and payload.target_script in {"auto","Meitei Mayek"}:
+                    best = dict(rows[0])
+                    return {"result":best["meitei_text"],"method":"parallel_corpus_exact_match",
+                            "review_status":best["review_status"],"source":best["source"],
+                            "license":best["license"],"target_script":best["script"]}
+            else:
+                rows = c.execute("""SELECT meitei_text,english_text,script,source,license,review_status
+                    FROM language_entries WHERE trim(meitei_text)=trim(?) ORDER BY id DESC LIMIT 10""", (text,)).fetchall()
+                if rows and payload.target_script == "English":
+                    best = dict(rows[0])
+                    return {"result":best["english_text"],"method":"parallel_corpus_exact_match",
+                            "review_status":best["review_status"],"source":best["source"],
+                            "license":best["license"],"target_script":"English"}
+    if not MIRA_MEITEI_MODEL:
+        raise HTTPException(503, "No exact dataset match was found and no dedicated Meitei model is configured. Set MIRA_MEITEI_MODEL to an installed, rights-checked Ollama model. Script conversion and OCR are not claimed as available.")
+    if PROVIDER != "ollama":
+        raise HTTPException(503, "Meitei model inference currently requires the local Ollama provider.")
+    try:
+        async with httpx.AsyncClient(timeout=OLLAMA_TIMEOUT) as client:
+            tags = await client.get(f"{OLLAMA_URL}/api/tags")
+            tags.raise_for_status()
+            installed = {item.get("name") for item in tags.json().get("models",[])}
+            if MIRA_MEITEI_MODEL not in installed:
+                raise HTTPException(503, "Configured Meitei model is not installed in Ollama.")
+            response = await client.post(f"{OLLAMA_URL}/api/chat", json={
+                "model":MIRA_MEITEI_MODEL,"stream":False,
+                "messages":[{"role":"system","content":instruction},{"role":"user","content":text}]
+            })
+            response.raise_for_status()
+            result = response.json().get("message",{}).get("content","").strip()
+        if not result:
+            raise HTTPException(502, "Meitei model returned an empty response.")
+        return {"result":result,"method":"local_model_suggestion","review_status":"machine_generated_unreviewed",
+                "model":MIRA_MEITEI_MODEL,"target_script":payload.target_script,
+                "warning":"Not native-speaker validated. Verify spelling, grammar, meaning and script before relying on this result."}
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(502, "Local Meitei model request failed.")
+
 @app.get("/api/admin/stats")
 async def admin_stats(user: str = Depends(require_admin)):
     with db() as c:

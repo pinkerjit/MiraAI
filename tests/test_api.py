@@ -209,6 +209,43 @@ class MiraApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertIn("SearXNG", response.json()["detail"])
 
+    def test_meitei_language_status_reports_real_database_counts(self):
+        response = self.client.get("/api/language/status")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["dataset"]["total"], 0)
+        self.assertEqual(response.json()["native_speaker_evaluation"], "not_completed")
+
+    def test_meitei_translation_uses_exact_parallel_corpus_match(self):
+        headers = self.admin_headers()
+        item = {
+            "entry_type":"phrase", "meitei_text":"ꯃꯤ", "english_text":"person",
+            "script":"Meitei Mayek", "source":"approved-test-fixture", "license":"MIT",
+            "review_status":"reviewed"
+        }
+        imported = self.client.post("/api/admin/language-dataset/import", headers=headers, json=[item])
+        self.assertEqual(imported.status_code, 200)
+        translated = self.client.post("/api/language/translate", json={
+            "text":"person", "source_script":"English", "target_script":"Meitei Mayek"
+        })
+        self.assertEqual(translated.status_code, 200)
+        self.assertEqual(translated.json()["result"], "ꯃꯤ")
+        self.assertEqual(translated.json()["method"], "parallel_corpus_exact_match")
+        self.assertEqual(translated.json()["review_status"], "reviewed")
+
+    def test_meitei_translation_does_not_claim_model_when_unconfigured(self):
+        with patch.object(mira, "MIRA_MEITEI_MODEL", ""):
+            response = self.client.post("/api/language/translate", json={
+                "text":"Good morning", "source_script":"English", "target_script":"Meitei Mayek"
+            })
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("dedicated Meitei model", response.json()["detail"])
+
+    def test_meitei_translation_validates_script_labels(self):
+        response = self.client.post("/api/language/translate", json={
+            "text":"hello", "source_script":"Unknown script", "target_script":"Meitei Mayek"
+        })
+        self.assertEqual(response.status_code, 422)
+
 
 if __name__ == "__main__":
     unittest.main()
