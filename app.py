@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 import httpx
+import redis.asyncio as redis_async
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Form, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -36,8 +37,9 @@ app.include_router(auth_router)
 ADMIN_SESSION_HOURS = max(1, int(os.getenv("MIRA_ADMIN_SESSION_HOURS", "8")))
 ADMIN_COOKIE_SECURE = os.getenv("MIRA_COOKIE_SECURE", "false").lower() == "true"
 
-# Lightweight per-process abuse protection. For multi-worker or public deployments,
-# replace this with a shared Redis-backed limiter at the reverse proxy/API gateway.
+# Shared Redis-backed sliding-window limiter. If Redis is not configured,
+# local development can use the in-process fallback. Public deployments can
+# require Redis and fail closed if it is missing or unavailable.
 MIRA_RATE_LIMITS = {
     "/api/chat": (int(os.getenv("MIRA_CHAT_LIMIT", "10")), 60),
     "/api/chat/stream": (int(os.getenv("MIRA_CHAT_LIMIT", "10")), 60),
@@ -49,6 +51,51 @@ MIRA_RATE_LIMITS = {
 }
 _rate_buckets = defaultdict(deque)
 _rate_lock = asyncio.Lock()
+_redis_client = None
+_redis_client_url = None
+
+_REDIS_RATE_LIMIT_SCRIPT = """
+local key = KEYS[1]
+local now = tonumber(ARGV[1])
+local window = tonumber(ARGV[2])
+local limit = tonumber(ARGV[3])
+local member = ARGV[4]
+redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
+local count = redis.call('ZCARD', key)
+if count >= limit then
+  local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+  if #oldest == 0 then return 0 end
+  local retry = window - (now - tonumber(oldest[2]))
+  return math.max(1, math.ceil(retry / 1000))
+end
+redis.call('ZADD', key, now, member)
+redis.call('PEXPIRE', key, window)
+return 0
+"""
+
+
+def _get_redis_client():
+    global _redis_client, _redis_client_url
+    url = os.getenv("MIRA_REDIS_URL", "").strip()
+    if not url:
+        return None
+    if _redis_client is None or _redis_client_url != url:
+        _redis_client = redis_async.from_url(url, encoding="utf-8", decode_responses=True,
+                                             socket_connect_timeout=2, socket_timeout=2)
+        _redis_client_url = url
+    return _redis_client
+
+
+async def _shared_rate_limit(bucket_key: str, limit: int, window: int):
+    client = _get_redis_client()
+    if client is None:
+        raise RuntimeError("Redis is not configured.")
+    now_ms = int(time.time() * 1000)
+    retry_after = await client.eval(
+        _REDIS_RATE_LIMIT_SCRIPT, 1, "mira:rate:" + bucket_key,
+        now_ms, int(window * 1000), max(1, limit), secrets.token_hex(16)
+    )
+    return int(retry_after) if retry_after else None
 
 @app.middleware("http")
 async def security_and_rate_limit(request, call_next):
@@ -76,23 +123,45 @@ async def security_and_rate_limit(request, call_next):
         # trusted reverse-proxy configuration is explicitly added.
         peer = request.client.host if request.client else "unknown"
         bucket_key = f"{peer}:{path}"
-        now = time.monotonic()
+        redis_url = os.getenv("MIRA_REDIS_URL", "").strip()
+        require_shared = os.getenv("MIRA_RATE_LIMIT_REQUIRE_SHARED", "false").lower() == "true"
         retry_after = None
-        async with _rate_lock:
-            bucket = _rate_buckets[bucket_key]
-            while bucket and now - bucket[0] >= window:
-                bucket.popleft()
-            if len(bucket) >= max(1, limit):
-                retry_after = max(1, math.ceil(window - (now - bucket[0])))
+        if redis_url:
+            try:
+                retry_after = await _shared_rate_limit(bucket_key, limit, window)
+            except Exception:
+                # Never silently downgrade to per-process protection when a
+                # configured shared limiter is unavailable.
+                response = JSONResponse(
+                    {"detail": "Shared rate limiting is temporarily unavailable."},
+                    status_code=503,
+                    headers={"Retry-After": "5"},
+                )
             else:
-                bucket.append(now)
-        if retry_after is not None:
+                response = None
+        elif require_shared:
+            response = JSONResponse(
+                {"detail": "Shared rate limiting is required but Redis is not configured."},
+                status_code=503,
+            )
+        else:
+            response = None
+            now = time.monotonic()
+            async with _rate_lock:
+                bucket = _rate_buckets[bucket_key]
+                while bucket and now - bucket[0] >= window:
+                    bucket.popleft()
+                if len(bucket) >= max(1, limit):
+                    retry_after = max(1, math.ceil(window - (now - bucket[0])))
+                else:
+                    bucket.append(now)
+        if response is None and retry_after is not None:
             response = JSONResponse(
                 {"detail": "Too many requests. Please wait and try again."},
                 status_code=429,
                 headers={"Retry-After": str(retry_after)},
             )
-        else:
+        elif response is None:
             response = await call_next(request)
     else:
         response = await call_next(request)

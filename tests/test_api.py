@@ -2,7 +2,7 @@ import base64
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import patch, AsyncMock
 
 from fastapi.testclient import TestClient
 
@@ -112,6 +112,35 @@ class MiraApiTests(unittest.TestCase):
             })
         self.assertEqual(second.status_code, 429)
         self.assertGreaterEqual(int(second.headers["Retry-After"]), 1)
+
+    def test_shared_redis_rate_limit_returns_retry_after(self):
+        limiter = AsyncMock(side_effect=[None, 4])
+        with patch.dict(mira.os.environ, {"MIRA_REDIS_URL": "redis://redis.test/0"}), \
+             patch.dict(mira.MIRA_RATE_LIMITS, {"/api/auth/login": (1, 60)}), \
+             patch.object(mira, "_shared_rate_limit", limiter):
+            first = self.client.post("/api/auth/login", json={"email": "x@example.com", "password": "wrong"})
+            second = self.client.post("/api/auth/login", json={"email": "x@example.com", "password": "wrong"})
+        self.assertEqual(first.status_code, 401)
+        self.assertEqual(second.status_code, 429)
+        self.assertEqual(second.headers["Retry-After"], "4")
+        self.assertEqual(limiter.await_count, 2)
+
+    def test_configured_redis_failure_fails_closed(self):
+        limiter = AsyncMock(side_effect=ConnectionError("redis unavailable"))
+        with patch.dict(mira.os.environ, {"MIRA_REDIS_URL": "redis://redis.test/0"}), \
+             patch.object(mira, "_shared_rate_limit", limiter):
+            response = self.client.post("/api/auth/login", json={"email": "x@example.com", "password": "wrong"})
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("Shared rate limiting", response.json()["detail"])
+
+    def test_public_mode_requires_redis_configuration(self):
+        with patch.dict(mira.os.environ, {
+            "MIRA_REDIS_URL": "",
+            "MIRA_RATE_LIMIT_REQUIRE_SHARED": "true",
+        }):
+            response = self.client.post("/api/auth/login", json={"email": "x@example.com", "password": "wrong"})
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("Redis is not configured", response.json()["detail"])
 
     def test_admin_mutations_require_csrf_and_logout_revokes_session(self):
         self.client.post("/api/admin/login", json={
