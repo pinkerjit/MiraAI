@@ -77,6 +77,44 @@ class MiraApiTests(unittest.TestCase):
         self.assertIn("fluent Meitei reviewer checked", script.text)
         self.assertIn("datasetPrevious", script.text)
 
+    def test_spellcheck_uses_only_approved_words_and_returns_suggestions(self):
+        with mira.db() as conn:
+            conn.execute("""INSERT INTO language_entries
+                (entry_type,meitei_text,english_text,transliteration,script,category,source,license,review_status)
+                VALUES('word','ꯃꯤꯇꯩ','Meitei','Meitei','Meitei Mayek','word','test-source','MIT','reviewed')""")
+            conn.execute("""INSERT INTO language_entries
+                (entry_type,meitei_text,english_text,transliteration,script,category,source,license,review_status)
+                VALUES('word','ꯃꯤꯇꯩꯌ','Unreviewed','Meiteiy','Meitei Mayek','word','test-source','MIT','unreviewed')""")
+            conn.commit()
+        response = self.client.post("/api/language/spellcheck", json={
+            "text": "ꯃꯤꯇꯩ ꯃꯤꯇꯩꯌ", "script": "Meitei Mayek"
+        })
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["lexicon_status"], "available")
+        self.assertTrue(body["results"][0]["known"])
+        self.assertFalse(body["results"][1]["known"])
+        self.assertNotIn("ꯃꯤꯇꯩꯌ", [x["word"] for x in body["results"][1]["suggestions"]])
+
+    def test_spellcheck_does_not_guess_when_approved_lexicon_is_empty(self):
+        response = self.client.post("/api/language/spellcheck", json={
+            "text": "ꯃꯤꯇꯩ", "script": "Meitei Mayek"
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["lexicon_status"], "no_approved_words")
+        self.assertEqual(response.json()["results"][0]["suggestions"], [])
+        self.assertIsNone(response.json()["results"][0]["known"])
+
+    def test_spellcheck_validates_script_and_word_count(self):
+        bad_script = self.client.post("/api/language/spellcheck", json={
+            "text": "hello", "script": "English"
+        })
+        self.assertEqual(bad_script.status_code, 422)
+        too_many = self.client.post("/api/language/spellcheck", json={
+            "text": " ".join(["word"] * 31), "script": "Romanized Manipuri"
+        })
+        self.assertEqual(too_many.status_code, 400)
+
     def test_device_voice_pitch_control_is_available(self):
         response = self.client.get("/static/voice.js")
         self.assertEqual(response.status_code, 200)
