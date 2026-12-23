@@ -1,43 +1,124 @@
-const $ = (id) => document.getElementById(id);
-const messagesEl = $("messages");
-const promptEl = $("prompt");
-const STORAGE_KEY = "mira-ai-chat-v2";
-let history = [];
-function loadHistory() {
-  try { const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]"); if(Array.isArray(saved)) history=saved.filter(m=>["user","assistant"].includes(m.role)&&typeof m.content==="string").slice(-60); } catch { history=[]; }
-  if(history.length){$("welcome").hidden=true;history.forEach(m=>renderMessage(m.role,m.content));}
-}
-function saveHistory(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(history.slice(-60)));}catch{}}
-function renderMessage(role,content){
-  const row=document.createElement("div");row.className="message "+role;
-  const avatar=document.createElement("div");avatar.className="avatar";avatar.textContent=role==="user"?"Y":"✦";
-  const body=document.createElement("div");body.className="message-body";const text=document.createElement("div");text.textContent=content;body.append(text);
-  row.append(avatar,body);
-  if(role==="assistant" && content!=="Mira is thinking…"){
-    const actions=document.createElement("div");actions.className="message-actions";
-    const speak=document.createElement("button");speak.type="button";speak.className="mini-button mira-speak";speak.textContent="🔊 Listen";speak.dataset.text=content.slice(0,4000);actions.append(speak);body.append(actions);
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const STORAGE_KEY = "mira-conversations-v1";
+  const LEGACY_KEY = "mira-ai-chat-v2";
+  const messagesEl = $("messages");
+  const promptEl = $("prompt");
+  let conversations = [];
+  let activeId = null;
+  let busy = false;
+
+  const makeId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+  const current = () => conversations.find((c) => c.id === activeId);
+  const save = () => {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(conversations.slice(0, 100))); }
+    catch { toast("Device storage is full. Export chats and remove older conversations."); }
+  };
+  function toast(message) {
+    let el = $("miraToast");
+    if (!el) { el = document.createElement("div"); el.id = "miraToast"; el.className = "mira-toast"; document.body.append(el); }
+    el.textContent = message; el.classList.add("visible");
+    clearTimeout(el.timer); el.timer = setTimeout(() => el.classList.remove("visible"), 2600);
   }
-  messagesEl.append(row);$("conversation").scrollTop=$("conversation").scrollHeight;return row;
-}
-function addMessage(role,content){if(role==="user")$("welcome").hidden=true;return renderMessage(role,content);}
-function setBusy(busy){$("sendBtn").disabled=busy;$("sendBtn").textContent=busy?"…":"↑";}
-async function sendMessage(raw){
-  const text=raw.trim();if(!text||$("sendBtn").disabled)return;
-  addMessage("user",text);history.push({role:"user",content:text});saveHistory();promptEl.value="";promptEl.style.height="auto";setBusy(true);
-  const waiting=addMessage("assistant","Mira is thinking…");waiting.querySelector(".message-body").classList.add("typing");
-  try{
-    const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:history.slice(-30),language:$("language").value})});
-    const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||"Mira could not get a response.");
-    waiting.remove();history.push({role:"assistant",content:data.reply});saveHistory();addMessage("assistant",data.reply);
-  }catch(error){waiting.remove();addMessage("assistant","I couldn't connect: "+error.message);}
-  finally{setBusy(false);promptEl.focus();}
-}
-$("sendBtn").addEventListener("click",()=>sendMessage(promptEl.value));
-promptEl.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage(promptEl.value);}});
-promptEl.addEventListener("input",()=>{promptEl.style.height="auto";promptEl.style.height=Math.min(promptEl.scrollHeight,160)+"px";});
-function newChat(){history=[];saveHistory();messagesEl.innerHTML="";$("welcome").hidden=false;promptEl.value="";promptEl.focus();}
-$("newChat").addEventListener("click",newChat);$("mobileNew").addEventListener("click",newChat);
-document.querySelectorAll(".suggestion").forEach(b=>b.addEventListener("click",()=>sendMessage(b.dataset.prompt)));
-async function checkStatus(){try{const r=await fetch("/api/health");const s=await r.json();const ready=s.configured===true;$("statusDot").classList.toggle("ok",ready);$("statusText").textContent=s.offline_ready?"Local · "+s.model:(ready?"Model missing · pull "+s.model:"Local model server offline");}catch{$("statusText").textContent="Backend unavailable";}}
-loadHistory();checkStatus();
-if("serviceWorker"in navigator&&location.protocol.startsWith("http"))window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
+  function titleFor(messages) {
+    const first = messages.find((m) => m.role === "user");
+    return first ? first.content.replace(/\s+/g, " ").slice(0, 42) : "New conversation";
+  }
+  function persistActive() {
+    const c = current(); if (!c) return;
+    c.updatedAt = Date.now(); c.messages = c.messages.slice(-100); save(); renderConversationList();
+  }
+  function renderConversationList() {
+    const list = $("conversationList"); if (!list) return;
+    list.replaceChildren();
+    conversations.sort((a, b) => b.updatedAt - a.updatedAt);
+    conversations.forEach((c) => {
+      const item = document.createElement("div"); item.className = "conversation-item" + (c.id === activeId ? " active" : "");
+      const open = document.createElement("button"); open.type = "button"; open.className = "conversation-open";
+      open.textContent = c.title || "New conversation"; open.title = c.title || "New conversation";
+      open.onclick = () => selectConversation(c.id);
+      const actions = document.createElement("div"); actions.className = "conversation-actions";
+      const rename = document.createElement("button"); rename.type = "button"; rename.textContent = "✎"; rename.title = "Rename conversation";
+      rename.onclick = () => { const next = prompt("Conversation name", c.title || ""); if (next && next.trim()) { c.title = next.trim().slice(0, 60); save(); renderConversationList(); } };
+      const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "×"; remove.title = "Delete conversation";
+      remove.onclick = () => { if (!confirm("Delete this conversation from this device?")) return; conversations = conversations.filter((x) => x.id !== c.id); if (activeId === c.id) { activeId = conversations[0]?.id || null; if (!activeId) createConversation(); else showActive(); } save(); renderConversationList(); };
+      actions.append(rename, remove); item.append(open, actions); list.append(item);
+    });
+    $("conversationEmpty").hidden = conversations.length > 0;
+  }
+  function renderMessage(role, content) {
+    const row = document.createElement("div"); row.className = "message " + role;
+    const avatar = document.createElement("div"); avatar.className = "avatar"; avatar.textContent = role === "user" ? "Y" : "✦";
+    const body = document.createElement("div"); body.className = "message-body";
+    const text = document.createElement("div"); text.textContent = content; body.append(text); row.append(avatar, body);
+    if (role === "assistant" && content !== "Mira is thinking…") {
+      const actions = document.createElement("div"); actions.className = "message-actions";
+      const speak = document.createElement("button"); speak.type = "button"; speak.className = "mini-button mira-speak";
+      speak.textContent = "🔊 Listen"; speak.dataset.text = content.slice(0, 4000); actions.append(speak); body.append(actions);
+    }
+    messagesEl.append(row); $("conversation").scrollTop = $("conversation").scrollHeight; return row;
+  }
+  function showActive() {
+    messagesEl.replaceChildren();
+    const c = current(); $("welcome").hidden = !!(c && c.messages.length);
+    if (c) c.messages.forEach((m) => renderMessage(m.role, m.content));
+    renderConversationList();
+  }
+  function createConversation() {
+    const c = { id: makeId(), title: "New conversation", messages: [], updatedAt: Date.now() };
+    conversations.unshift(c); activeId = c.id; save(); showActive(); promptEl.value = ""; promptEl.focus();
+  }
+  function selectConversation(id) { if (busy || id === activeId) return; activeId = id; showActive(); }
+  function load() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (Array.isArray(saved)) conversations = saved.filter((c) => c && typeof c.id === "string" && Array.isArray(c.messages)).map((c) => ({
+        id: c.id, title: String(c.title || "Conversation").slice(0, 60),
+        updatedAt: Number(c.updatedAt) || Date.now(),
+        messages: c.messages.filter((m) => ["user", "assistant"].includes(m.role) && typeof m.content === "string").slice(-100)
+      }));
+    } catch { conversations = []; }
+    if (!conversations.length) {
+      try {
+        const old = JSON.parse(localStorage.getItem(LEGACY_KEY) || "[]");
+        if (Array.isArray(old) && old.length) conversations.push({ id: makeId(), title: titleFor(old), messages: old, updatedAt: Date.now() });
+      } catch {}
+    }
+    if (!conversations.length) createConversation();
+    else { activeId = [...conversations].sort((a, b) => b.updatedAt - a.updatedAt)[0].id; showActive(); save(); }
+  }
+  function setBusy(value) { busy = value; $("sendBtn").disabled = value; $("sendBtn").textContent = value ? "…" : "↑"; }
+  async function sendMessage(raw) {
+    const text = raw.trim(); const c = current();
+    if (!text || busy || !c) return;
+    $("welcome").hidden = true; c.messages.push({ role: "user", content: text }); renderMessage("user", text);
+    c.title = c.title === "New conversation" ? titleFor(c.messages) : c.title;
+    persistActive(); promptEl.value = ""; promptEl.style.height = "auto"; setBusy(true);
+    const waiting = renderMessage("assistant", "Mira is thinking…"); waiting.querySelector(".message-body").classList.add("typing");
+    try {
+      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: c.messages.slice(-30), language: $("language").value }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Mira could not get a response.");
+      waiting.remove(); c.messages.push({ role: "assistant", content: data.reply }); renderMessage("assistant", data.reply); persistActive();
+    } catch (error) {
+      waiting.remove(); const message = "I couldn't connect: " + error.message; renderMessage("assistant", message);
+      toast(error.message);
+    } finally { setBusy(false); promptEl.focus(); }
+  }
+  $("sendBtn").addEventListener("click", () => sendMessage(promptEl.value));
+  promptEl.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(promptEl.value); } });
+  promptEl.addEventListener("input", () => { promptEl.style.height = "auto"; promptEl.style.height = Math.min(promptEl.scrollHeight, 160) + "px"; });
+  $("newChat").addEventListener("click", createConversation); $("mobileNew").addEventListener("click", createConversation);
+  document.querySelectorAll(".suggestion").forEach((b) => b.addEventListener("click", () => sendMessage(b.dataset.prompt)));
+  async function checkStatus() {
+    try {
+      const r = await fetch("/api/health"); const s = await r.json(); const ready = s.configured === true;
+      $("statusDot").classList.toggle("ok", ready);
+      $("statusText").textContent = s.offline_ready ? "Local · " + s.model : (ready ? "Model missing · pull " + s.model : "Local model server offline");
+      $("statusText").title = s.models?.length ? "Installed models: " + s.models.join(", ") : "No installed model detected";
+    } catch { $("statusText").textContent = "Backend unavailable"; }
+  }
+  load(); checkStatus();
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+})();
