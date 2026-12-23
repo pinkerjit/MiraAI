@@ -12,7 +12,12 @@ function renderMessage(role,content){
   const row=document.createElement("div");row.className="message "+role;
   const avatar=document.createElement("div");avatar.className="avatar";avatar.textContent=role==="user"?"Y":"✦";
   const body=document.createElement("div");body.className="message-body";const text=document.createElement("div");text.textContent=content;body.append(text);
-  row.append(avatar,body);messagesEl.append(row);$("conversation").scrollTop=$("conversation").scrollHeight;return row;
+  row.append(avatar,body);
+  if(role==="assistant" && content!=="Mira is thinking…"){
+    const actions=document.createElement("div");actions.className="message-actions";
+    const speak=document.createElement("button");speak.type="button";speak.className="mini-button mira-speak";speak.textContent="🔊 Listen";speak.dataset.text=content.slice(0,4000);actions.append(speak);body.append(actions);
+  }
+  messagesEl.append(row);$("conversation").scrollTop=$("conversation").scrollHeight;return row;
 }
 function addMessage(role,content){if(role==="user")$("welcome").hidden=true;return renderMessage(role,content);}
 function setBusy(busy){$("sendBtn").disabled=busy;$("sendBtn").textContent=busy?"…":"↑";}
