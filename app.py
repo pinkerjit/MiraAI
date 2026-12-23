@@ -25,6 +25,7 @@ WHISPER_COMPUTE = os.getenv("MIRA_WHISPER_COMPUTE", "int8")
 WHISPER_ROOT = os.getenv("WHISPER_DOWNLOAD_ROOT", str(BASE_DIR / "models" / "whisper"))
 PIPER_MODEL = os.getenv("MIRA_PIPER_MODEL", str(BASE_DIR / "models" / "piper" / "en_US-lessac-medium.onnx"))
 MIRA_SEARCH_URL = os.getenv("MIRA_SEARCH_URL", "").strip().rstrip("/")
+MIRA_IMAGE_URL = os.getenv("MIRA_IMAGE_URL", "").strip().rstrip("/")
 ADMIN_USERNAME = os.getenv("MIRA_ADMIN_USERNAME", "").strip()
 ADMIN_PASSWORD = os.getenv("MIRA_ADMIN_PASSWORD", "")
 app = FastAPI(title="Mira AI Local", version="5.1.0")
@@ -450,6 +451,28 @@ async def speak(payload: dict):
         # FileResponse opens the file after returning; use a short-lived response background cleanup.
         pass
 
+class ImageRequest(BaseModel):
+    prompt: str = Field(min_length=3, max_length=1200)
+    width: int = 768
+    height: int = 768
+
+@app.post("/api/images/generate")
+async def generate_image(payload: ImageRequest):
+    if not MIRA_IMAGE_URL:
+        raise HTTPException(503, "Image generation is not configured. Set MIRA_IMAGE_URL to a local AUTOMATIC1111-compatible Stable Diffusion API.")
+    width = max(256, min(1024, (payload.width // 64) * 64))
+    height = max(256, min(1024, (payload.height // 64) * 64))
+    try:
+        async with httpx.AsyncClient(timeout=180) as client:
+            response = await client.post(MIRA_IMAGE_URL + "/sdapi/v1/txt2img",
+                json={"prompt":payload.prompt,"width":width,"height":height,"steps":24,"cfg_scale":7,"batch_size":1})
+            response.raise_for_status()
+            images = response.json().get("images", [])
+        if not images: raise HTTPException(502, "Image provider returned no image.")
+        return {"image":"data:image/png;base64," + images[0],"provider":"local Stable Diffusion"}
+    except HTTPException: raise
+    except Exception: raise HTTPException(502, "Local image generation failed. Check the image provider and its API.")
+    
 @app.get("/api/admin/session")
 async def admin_session(user: str = Depends(require_admin)):
     return {"authenticated":True,"username":user}
