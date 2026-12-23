@@ -1,4 +1,4 @@
-import os, base64, sqlite3, hmac, tempfile, subprocess, shutil, asyncio, time, math, secrets, hashlib, io, re, difflib
+import os, base64, sqlite3, hmac, tempfile, subprocess, shutil, asyncio, time, math, secrets, hashlib, io, re, difflib, unicodedata
 from collections import defaultdict, deque
 from pathlib import Path
 from contextlib import contextmanager
@@ -1208,7 +1208,21 @@ async def meitei_language_status():
 @app.post("/api/language/spellcheck")
 async def meitei_spellcheck(payload: MeiteiSpellcheckRequest):
     """Suggest nearby approved dictionary words; never rewrites user text."""
-    tokens = list(re.finditer(r"[^\W_]+", payload.text, flags=re.UNICODE))
+    # Keep Unicode combining marks (including Meitei vowel signs) attached to
+    # their base letters. Python's regular-expression \\w class omits marks.
+    tokens = []
+    token_start = None
+    for index, char in enumerate(payload.text):
+        category = unicodedata.category(char)[0]
+        is_word_char = category in {"L", "N"} or (category == "M" and token_start is not None)
+        if is_word_char:
+            if token_start is None:
+                token_start = index
+        elif token_start is not None:
+            tokens.append((payload.text[token_start:index], token_start, index))
+            token_start = None
+    if token_start is not None:
+        tokens.append((payload.text[token_start:], token_start, len(payload.text)))
     if len(tokens) > 30:
         raise HTTPException(400, "Spellcheck supports up to 30 words per request.")
     if not tokens:
@@ -1223,8 +1237,8 @@ async def meitei_spellcheck(payload: MeiteiSpellcheckRequest):
 
     if not rows:
         return {"script": payload.script, "lexicon_status": "no_approved_words",
-                "results": [{"word": m.group(0), "start": m.start(), "end": m.end(),
-                             "known": None, "suggestions": []} for m in tokens],
+                "results": [{"word": word, "start": start, "end": end,
+                             "known": None, "suggestions": []} for word, start, end in tokens],
                 "warning": "No approved words are available for this script yet. No corrections were guessed."}
 
     field = "transliteration" if payload.script == "Romanized Manipuri" else "meitei_text"
@@ -1235,11 +1249,10 @@ async def meitei_spellcheck(payload: MeiteiSpellcheckRequest):
             entries.append((word, word.casefold(), row["english_text"]))
     known = {normal for _, normal, _ in entries}
     results = []
-    for match in tokens:
-        word = match.group(0)
+    for word, start, end in tokens:
         normalized = word.casefold()
         if normalized in known:
-            results.append({"word": word, "start": match.start(), "end": match.end(),
+            results.append({"word": word, "start": start, "end": end,
                             "known": True, "suggestions": []})
             continue
         if len(normalized) < 3:
@@ -1256,7 +1269,7 @@ async def meitei_spellcheck(payload: MeiteiSpellcheckRequest):
             suggestions = [{"word": candidate, "meaning": meaning,
                             "similarity": round(score, 3)}
                            for score, candidate, meaning in scored[:3]]
-        results.append({"word": word, "start": match.start(), "end": match.end(),
+        results.append({"word": word, "start": start, "end": end,
                         "known": False, "suggestions": suggestions})
     return {"script": payload.script, "lexicon_status": "available",
             "results": results,
