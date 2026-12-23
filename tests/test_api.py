@@ -289,12 +289,77 @@ class MiraApiTests(unittest.TestCase):
         self.assertGreaterEqual(int(second.headers["Retry-After"]), 1)
 
     def test_auth_password_recovery_rate_limit_returns_retry_after(self):
-        with patch.dict(mira.MIRA_RATE_LIMITS, {"/api/auth/password/forgot": (1, 60)}):
-            first = self.client.post("/api/auth/password/forgot")
-            self.assertEqual(first.status_code, 503)
-            second = self.client.post("/api/auth/password/forgot")
+        settings = {
+            "MIRA_SMTP_HOST": "smtp.example.test",
+            "MIRA_SMTP_FROM": "Mira <no-reply@example.test>",
+            "MIRA_PUBLIC_BASE_URL": "https://mira.example.test",
+        }
+        with patch.dict(mira.MIRA_RATE_LIMITS, {"/api/auth/password/forgot": (1, 60)}), patch.dict(account_auth.os.environ, settings), patch.object(account_auth, "_send_password_reset_email"):
+            first = self.client.post("/api/auth/password/forgot", json={"email": "unknown@example.test"})
+            self.assertEqual(first.status_code, 200)
+            second = self.client.post("/api/auth/password/forgot", json={"email": "unknown@example.test"})
         self.assertEqual(second.status_code, 429)
         self.assertGreaterEqual(int(second.headers["Retry-After"]), 1)
+
+    def test_password_reset_token_is_hashed_single_use_and_revokes_sessions(self):
+        registered = self.client.post("/api/auth/register", json={
+            "email": "reset@example.com", "password": "old-password-12345", "display_name": "Reset"
+        })
+        self.assertEqual(registered.status_code, 200)
+        self.client.post("/api/auth/logout", headers={"X-CSRF-Token": self.client.cookies.get("mira_csrf")})
+        sent = {}
+        def capture(email, token):
+            sent["email"] = email
+            sent["token"] = token
+        settings = {
+            "MIRA_SMTP_HOST": "smtp.example.test",
+            "MIRA_SMTP_FROM": "Mira <no-reply@example.test>",
+            "MIRA_PUBLIC_BASE_URL": "https://mira.example.test",
+        }
+        with patch.dict(account_auth.os.environ, settings), patch.object(account_auth, "_send_password_reset_email", side_effect=capture):
+            response = self.client.post("/api/auth/password/forgot", json={"email": "RESET@example.com"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(sent["email"], "reset@example.com")
+        with account_auth.connect() as conn:
+            token_row = conn.execute("SELECT token_hash,expires_at FROM password_reset_tokens").fetchone()
+            user_row = conn.execute("SELECT id FROM users WHERE email='reset@example.com'").fetchone()
+            self.assertNotEqual(token_row["token_hash"], sent["token"])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM user_sessions WHERE user_id=?", (user_row["id"],)).fetchone()[0], 0)
+        changed = self.client.post("/api/auth/password/reset", json={
+            "token": sent["token"], "new_password": "new-password-98765"
+        })
+        self.assertEqual(changed.status_code, 200)
+        self.assertTrue(changed.json()["sessions_revoked"])
+        reused = self.client.post("/api/auth/password/reset", json={
+            "token": sent["token"], "new_password": "another-password-12345"
+        })
+        self.assertEqual(reused.status_code, 400)
+        login = self.client.post("/api/auth/login", json={
+            "email": "reset@example.com", "password": "new-password-98765"
+        })
+        self.assertEqual(login.status_code, 200)
+
+    def test_password_reset_rejects_weak_password_and_expired_token(self):
+        registered = self.client.post("/api/auth/register", json={
+            "email": "expired-reset@example.com", "password": "old-password-12345", "display_name": "Expired"
+        })
+        self.client.post("/api/auth/logout", headers={"X-CSRF-Token": self.client.cookies.get("mira_csrf")})
+        sent = {}
+        with patch.dict(account_auth.os.environ, {
+            "MIRA_SMTP_HOST": "smtp.example.test",
+            "MIRA_SMTP_FROM": "Mira <no-reply@example.test>",
+            "MIRA_PUBLIC_BASE_URL": "https://mira.example.test",
+        }), patch.object(account_auth, "_send_password_reset_email", side_effect=lambda email, token: sent.update(token=token)):
+            self.client.post("/api/auth/password/forgot", json={"email": "expired-reset@example.com"})
+        weak = self.client.post("/api/auth/password/reset", json={"token": sent["token"], "new_password": "weak"})
+        self.assertEqual(weak.status_code, 422)
+        with account_auth.connect() as conn:
+            conn.execute("UPDATE password_reset_tokens SET expires_at='2000-01-01T00:00:00+00:00'")
+            conn.commit()
+        expired = self.client.post("/api/auth/password/reset", json={
+            "token": sent["token"], "new_password": "new-password-98765"
+        })
+        self.assertEqual(expired.status_code, 400)
 
     def test_account_password_policy_and_duplicate_registration(self):
         weak = self.client.post("/api/auth/register", json={"email":"weak@example.com","password":"short","display_name":"Weak"})

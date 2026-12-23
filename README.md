@@ -132,3 +132,10 @@ The current 30,000 target is not a claim of 30,000 imported or reviewed records.
 ## Android build and mobile status
 
 The native Android starter lives in `android/` and its debug APK compile is checked by [Android build workflow](.github/workflows/android-build.yml). The native iOS starter lives in `ios/MiraAI/`. Neither client has yet been validated on a physical device or released through an app store. See [ANDROID_APP.md](ANDROID_APP.md) and [VOICE_PRODUCTIVITY_CLOUD_ROADMAP.md](VOICE_PRODUCTIVITY_CLOUD_ROADMAP.md) for current boundaries and next steps.
+
+
+## Email password recovery
+
+The account page includes a **Forgot password?** flow. Configure `MIRA_PUBLIC_BASE_URL` with the canonical HTTPS origin and set `MIRA_SMTP_HOST`, `MIRA_SMTP_PORT`, `MIRA_SMTP_FROM`, and the SMTP credentials in the server environment. Port 587 with STARTTLS is the default; set `MIRA_SMTP_SSL=true` for an implicit-TLS SMTP endpoint. Never commit mail credentials or place them in frontend code. `MIRA_SMTP_TIMEOUT` bounds connection time.
+
+Reset requests return the same generic message whether or not an account exists. When an account is found, Mira emails a cryptographically random one-time link; only its SHA-256 token hash is stored in SQLite. Links expire after 30 minutes. Successful reset validates the new password, consumes all outstanding reset links, and revokes every active session for that account. SMTP delivery errors are logged without logging the reset token or recipient; the API keeps its generic response to avoid account enumeration. Use a real HTTPS base URL and test delivery with your mail provider before enabling this publicly. Email verification and MFA enrollment/recovery remain separate work items.
