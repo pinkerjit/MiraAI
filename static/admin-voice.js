@@ -28,7 +28,7 @@
  };
 
  const csrf=()=>{const item=document.cookie.split("; ").find(x=>x.startsWith("mira_admin_csrf="));return item?decodeURIComponent(item.split("=").slice(1).join("=")):""};
- const evalHeaders={"Content-Type":"application/json","X-CSRF-Token":csrf()};
+
  const evalStatus=$("voiceEvalStatus"),evalAudio=$("voiceEvalAudio");
  let evalAudioUrl=null;
  $("voiceEvalGenerate").onclick=async()=>{
@@ -56,13 +56,13 @@
  $("voiceEvalSave").onclick=async()=>{
   const status=$("voiceEvalSaveStatus");
   if(!$("voiceEvalConsent").checked){status.textContent="Please consent before saving these ratings.";return}
-  try{const r=await fetch("/api/admin/voice-evaluations",{method:"POST",credentials:"same-origin",headers:evalHeaders,body:JSON.stringify({
+  try{const r=await fetch("/api/admin/voice-evaluations",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRF-Token":csrf()},body:JSON.stringify({
    sample_text:$("voiceEvalText").value,model_name:$("voiceEvalModel").value,speaker_profile:$("voiceEvalSpeaker").value,
    intelligibility:Number($("voiceEvalIntelligibility").value),pronunciation:Number($("voiceEvalPronunciation").value),
    naturalness:Number($("voiceEvalNaturalness").value),reviewer_code:$("voiceEvalReviewer").value,
    notes:$("voiceEvalNotes").value,consent:true
   })});const d=await r.json();if(!r.ok)throw Error(d.detail||"Could not save evaluation");
-   status.textContent="Evaluation saved. Thank you."; $("voiceEvalConsent").checked=false;$("voiceEvalNotes").value="";await loadVoiceEvaluations();
+   status.textContent="Evaluation saved. Thank you."; $("voiceEvalConsent").checked=false;$("voiceEvalNotes").value="";await window.addEventListener("mira:voice-tab-open",loadVoiceEvaluations);
   }catch(e){status.textContent=e.message}
  };
  loadVoiceEvaluations();
