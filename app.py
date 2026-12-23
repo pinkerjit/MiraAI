@@ -827,48 +827,93 @@ async def meitei_translate(payload: MeiteiLanguageRequest):
         instruction = (f"Translate from {payload.source_script} to {payload.target_script} in standard Meitei/Manipuri. "
                        f"Dialect: {payload.dialect}. Preserve meaning and names. Keep the requested target script distinct. "
                        "If you cannot confidently render the requested script, state that limitation instead of mixing scripts.")
-    # Prefer a direct licensed parallel-corpus match; this is retrieval, not a trained translation model.
+
+    # Exact retrieval is deliberately script-aware. A Bengali-script entry is
+    # never silently presented as Meitei Mayek, and Romanized lookup uses only
+    # an explicitly stored transliteration field.
     if payload.task == "translate":
+        source = payload.source_script
+        target = payload.target_script
+        rows = []
         with db() as c:
-            if payload.source_script == "English" or (payload.source_script == "auto" and all(ord(ch) < 128 for ch in text)):
-                rows = c.execute("""SELECT meitei_text,english_text,script,source,license,review_status
-                    FROM language_entries WHERE lower(trim(english_text))=lower(trim(?))
-                    ORDER BY CASE review_status WHEN 'reviewed' THEN 0 ELSE 1 END,id DESC LIMIT 10""", (text,)).fetchall()
-                if rows and payload.target_script in {"auto","Meitei Mayek"}:
+            if source == "auto":
+                source = "English" if text.isascii() else "Meitei Mayek"
+            if source == "English":
+                rows = c.execute("""SELECT * FROM language_entries
+                    WHERE lower(trim(english_text))=lower(trim(?))
+                    ORDER BY CASE review_status WHEN 'reviewed' THEN 0 ELSE 1 END,id DESC LIMIT 20""",
+                    (text,)).fetchall()
+                if target == "English":
+                    rows = []
+                elif target == "Romanized Manipuri":
+                    rows = [r for r in rows if r["transliteration"].strip()]
+                elif target in {"Meitei Mayek", "Bengali script"}:
+                    rows = [r for r in rows if r["script"] == target]
+                else:
+                    rows = []
+                if rows:
                     best = dict(rows[0])
-                    return {"result":best["meitei_text"],"method":"parallel_corpus_exact_match",
-                            "review_status":best["review_status"],"source":best["source"],
-                            "license":best["license"],"target_script":best["script"]}
+                    result = best["transliteration"] if target == "Romanized Manipuri" else best["meitei_text"]
+            elif source == "Romanized Manipuri":
+                rows = c.execute("""SELECT * FROM language_entries
+                    WHERE lower(trim(transliteration))=lower(trim(?))
+                    ORDER BY CASE review_status WHEN 'reviewed' THEN 0 ELSE 1 END,id DESC LIMIT 20""",
+                    (text,)).fetchall()
+                if target == "English" and rows:
+                    best = dict(rows[0]); result = best["english_text"]
+                elif target in {"Meitei Mayek", "Bengali script"}:
+                    rows = [r for r in rows if r["script"] == target]
+                    if rows:
+                        best = dict(rows[0]); result = best["meitei_text"]
+                else:
+                    rows = []
             else:
-                rows = c.execute("""SELECT meitei_text,english_text,script,source,license,review_status
-                    FROM language_entries WHERE trim(meitei_text)=trim(?) ORDER BY id DESC LIMIT 10""", (text,)).fetchall()
-                if rows and payload.target_script == "English":
-                    best = dict(rows[0])
-                    return {"result":best["english_text"],"method":"parallel_corpus_exact_match",
-                            "review_status":best["review_status"],"source":best["source"],
-                            "license":best["license"],"target_script":"English"}
+                rows = c.execute("""SELECT * FROM language_entries
+                    WHERE trim(meitei_text)=trim(?) AND script=?
+                    ORDER BY CASE review_status WHEN 'reviewed' THEN 0 ELSE 1 END,id DESC LIMIT 20""",
+                    (text, source)).fetchall()
+                if target == "English" and rows:
+                    best = dict(rows[0]); result = best["english_text"]
+                elif target == "Romanized Manipuri":
+                    rows = [r for r in rows if r["transliteration"].strip()]
+                    if rows:
+                        best = dict(rows[0]); result = best["transliteration"]
+                elif target in {"Meitei Mayek", "Bengali script"}:
+                    rows = [r for r in rows if r["script"] == target]
+                    if rows:
+                        best = dict(rows[0]); result = best["meitei_text"]
+                else:
+                    rows = []
+            if rows:
+                return {"result": result, "method": "parallel_corpus_exact_match",
+                        "review_status": best["review_status"], "source": best["source"],
+                        "license": best["license"], "target_script": target,
+                        "matched_script": best["script"],
+                        "warning": "Exact phrase match only; this is not a general translation engine."}
+
     if not MIRA_MEITEI_MODEL:
-        raise HTTPException(503, "No exact dataset match was found and no dedicated Meitei model is configured. Set MIRA_MEITEI_MODEL to an installed, rights-checked Ollama model. Script conversion and OCR are not claimed as available.")
+        raise HTTPException(503, "No exact script-matched dataset entry was found and no dedicated Meitei model is configured. Set MIRA_MEITEI_MODEL to an installed, rights-checked Ollama model. No automatic script conversion is claimed.")
     if PROVIDER != "ollama":
         raise HTTPException(503, "Meitei model inference currently requires the local Ollama provider.")
     try:
         async with httpx.AsyncClient(timeout=OLLAMA_TIMEOUT) as client:
             tags = await client.get(f"{OLLAMA_URL}/api/tags")
             tags.raise_for_status()
-            installed = {item.get("name") for item in tags.json().get("models",[])}
+            installed = {item.get("name") for item in tags.json().get("models", [])}
             if MIRA_MEITEI_MODEL not in installed:
                 raise HTTPException(503, "Configured Meitei model is not installed in Ollama.")
             response = await client.post(f"{OLLAMA_URL}/api/chat", json={
-                "model":MIRA_MEITEI_MODEL,"stream":False,
-                "messages":[{"role":"system","content":instruction},{"role":"user","content":text}]
+                "model": MIRA_MEITEI_MODEL, "stream": False,
+                "messages": [{"role": "system", "content": instruction}, {"role": "user", "content": text}]
             })
             response.raise_for_status()
-            result = response.json().get("message",{}).get("content","").strip()
+            result = response.json().get("message", {}).get("content", "").strip()
         if not result:
             raise HTTPException(502, "Meitei model returned an empty response.")
-        return {"result":result,"method":"local_model_suggestion","review_status":"machine_generated_unreviewed",
-                "model":MIRA_MEITEI_MODEL,"target_script":payload.target_script,
-                "warning":"Not native-speaker validated. Verify spelling, grammar, meaning and script before relying on this result."}
+        return {"result": result, "method": "local_model_suggestion",
+                "review_status": "machine_generated_unreviewed", "model": MIRA_MEITEI_MODEL,
+                "target_script": payload.target_script,
+                "warning": "Not native-speaker validated. Verify spelling, grammar, meaning and script before relying on this result."}
     except HTTPException:
         raise
     except Exception:

@@ -144,6 +144,53 @@ class MiraApiTests(unittest.TestCase):
         self.assertIn("mira:assistant-response", response.text)
         self.assertIn("window.MiraVoice.send", response.text)
 
+    def test_meitei_translation_uses_romanized_exact_matches(self):
+        headers = self.admin_headers()
+        imported = self.client.post("/api/admin/language-dataset/import", headers=headers, json=[{
+            "entry_type":"phrase","meitei_text":"ꯃꯤꯇꯩ","english_text":"Meitei",
+            "transliteration":"Meitei","script":"Meitei Mayek","source":"MIT-test",
+            "license":"MIT","review_status":"reviewed"
+        }])
+        self.assertEqual(imported.status_code, 200)
+        response = self.client.post("/api/language/translate", json={
+            "text":"meitei","source_script":"Romanized Manipuri","target_script":"English"
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["result"], "Meitei")
+        self.assertEqual(response.json()["method"], "parallel_corpus_exact_match")
+
+    def test_meitei_translation_does_not_mix_bengali_and_mayek_scripts(self):
+        headers = self.admin_headers()
+        self.client.post("/api/admin/language-dataset/import", headers=headers, json=[{
+            "entry_type":"phrase","meitei_text":"ꯃꯤꯇꯩ","english_text":"Meitei",
+            "transliteration":"","script":"Meitei Mayek","source":"MIT-test",
+            "license":"MIT","review_status":"reviewed"
+        }])
+        with patch.object(mira, "MIRA_MEITEI_MODEL", ""):
+            response = self.client.post("/api/language/translate", json={
+                "text":"Meitei","source_script":"English","target_script":"Bengali script"
+            })
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("script-matched", response.json()["detail"])
+
+    def test_meitei_translation_prefers_reviewed_exact_match(self):
+        headers = self.admin_headers()
+        self.client.post("/api/admin/language-dataset/import", headers=headers, json=[
+            {"entry_type":"phrase","meitei_text":"ꯃꯤꯇꯩ","english_text":"Meitei",
+             "transliteration":"Meitei","script":"Meitei Mayek","source":"unreviewed",
+             "license":"MIT","review_status":"unreviewed"},
+            {"entry_type":"phrase","meitei_text":"ꯃꯤꯇꯩꯒꯤ","english_text":"Meitei",
+             "transliteration":"Meitei-2","script":"Meitei Mayek","source":"reviewed",
+             "license":"MIT","review_status":"reviewed"}
+        ])
+        response = self.client.post("/api/language/translate", json={
+            "text":"Meitei","source_script":"English","target_script":"Meitei Mayek"
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["review_status"], "reviewed")
+        self.assertEqual(response.json()["source"], "reviewed")
+        self.assertEqual(response.json()["result"], "ꯃꯤꯇꯩꯒꯤ")
+
     def test_home_and_static_assets_are_served(self):
         home = self.client.get("/")
         self.assertEqual(home.status_code, 200)
