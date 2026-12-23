@@ -1,0 +1,49 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: mira-ollama
+    restart: unless-stopped
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - ollama_models:/root/.ollama
+    ports:
+      - "127.0.0.1:11434:11434"
+  mira:
+    build: .
+    container_name: mira-local
+    restart: unless-stopped
+    depends_on:
+      - ollama
+    env_file:
+      - .env.local
+    environment:
+      MIRA_PROVIDER: ollama
+      OLLAMA_BASE_URL: http://ollama:11434
+      MIRA_DB_PATH: /app/data/mira.db
+      WHISPER_DOWNLOAD_ROOT: /app/models/whisper
+      MIRA_PIPER_MODEL: /app/models/piper/en_US-lessac-medium.onnx
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+  caddy:
+    image: caddy:2-alpine
+    container_name: mira-https
+    restart: unless-stopped
+    depends_on:
+      - mira
+    env_file:
+      - .env.local
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  ollama_models:
+  caddy_data:
+  caddy_config:

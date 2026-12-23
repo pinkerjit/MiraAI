@@ -1,0 +1,11 @@
+/.git
+/.github
+/.venv
+/__pycache__
+/data
+/models
+.env
+.env.local
+*.db
+*.sqlite
+mira-local-root.crt

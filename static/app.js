@@ -12,7 +12,12 @@ function renderMessage(role,content){
   const row=document.createElement("div");row.className="message "+role;
   const avatar=document.createElement("div");avatar.className="avatar";avatar.textContent=role==="user"?"Y":"✦";
   const body=document.createElement("div");body.className="message-body";const text=document.createElement("div");text.textContent=content;body.append(text);
-  row.append(avatar,body);messagesEl.append(row);$("conversation").scrollTop=$("conversation").scrollHeight;return row;
+  row.append(avatar,body);
+  if(role==="assistant" && content!=="Mira is thinking…"){
+    const actions=document.createElement("div");actions.className="message-actions";
+    const speak=document.createElement("button");speak.type="button";speak.className="mini-button mira-speak";speak.textContent="🔊 Listen";speak.dataset.text=content.slice(0,4000);actions.append(speak);body.append(actions);
+  }
+  messagesEl.append(row);$("conversation").scrollTop=$("conversation").scrollHeight;return row;
 }
 function addMessage(role,content){if(role==="user")$("welcome").hidden=true;return renderMessage(role,content);}
 function setBusy(busy){$("sendBtn").disabled=busy;$("sendBtn").textContent=busy?"…":"↑";}
@@ -33,6 +38,6 @@ promptEl.addEventListener("input",()=>{promptEl.style.height="auto";promptEl.sty
 function newChat(){history=[];saveHistory();messagesEl.innerHTML="";$("welcome").hidden=false;promptEl.value="";promptEl.focus();}
 $("newChat").addEventListener("click",newChat);$("mobileNew").addEventListener("click",newChat);
 document.querySelectorAll(".suggestion").forEach(b=>b.addEventListener("click",()=>sendMessage(b.dataset.prompt)));
-async function checkStatus(){try{const r=await fetch("/api/health");const s=await r.json();const ready=s.configured===true;$("statusDot").classList.toggle("ok",ready);$("statusText").textContent=ready?"Connected · "+s.model:"Gemini key needed";}catch{$("statusText").textContent="Backend unavailable";}}
+async function checkStatus(){try{const r=await fetch("/api/health");const s=await r.json();const ready=s.configured===true;$("statusDot").classList.toggle("ok",ready);$("statusText").textContent=s.offline_ready?"Local · "+s.model:(ready?"Model missing · pull "+s.model:"Local model server offline");}catch{$("statusText").textContent="Backend unavailable";}}
 loadHistory();checkStatus();
 if("serviceWorker"in navigator&&location.protocol.startsWith("http"))window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));

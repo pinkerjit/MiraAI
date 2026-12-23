@@ -1,39 +1,86 @@
-# Mira AI — ChatGPT-style text assistant + private Manipuri admin lab
+# Mira AI — private local-first AI assistant
 
-Mira AI's public user interface is a clean, mobile-first, text-only chat experience inspired by familiar AI chat apps. Speech-to-text and text-to-speech controls are intentionally excluded from the user app.
+Mira runs its AI models on your own computer. No Gemini API key, ElevenLabs account or cloud inference service is required.
 
-## Public user app
-- Gemini-powered text chat through a server-side API.
-- Responsive iPhone Safari interface and installable PWA.
-- Chat history stored locally in the browser.
-- Optional device-local memory notes, personality preferences and Google Search grounding.
-- Image, PDF and TXT attachments for Gemini understanding.
-- No user-facing microphone, speech-to-text, text-to-speech or voice conversation controls.
+## What runs locally
 
-## Private administrator area
-Open `/admin` and sign in with server-configured credentials.
-- Manipuri / Meitei dictionary: add, search, edit and delete words, meanings, examples, dialect/script and notes.
-- Speech-to-text text collection: admin can enter and curate contributed transcripts, translations, source codes, consent status and review status.
-- Review workflow: pending, approved and rejected.
-- Export only approved records with explicit consent as JSON.
-- SQLite storage; configure a persistent disk path for hosted deployment.
+- **Chat:** Ollama with an open model (starter: Qwen 2.5 3B).
+- **Speech-to-text:** faster-whisper, loaded locally on first use.
+- **Text-to-speech:** Piper with a downloaded local ONNX voice.
+- **Backend and data:** FastAPI + SQLite.
+- **Clients:** responsive ChatGPT-style web app / installable iPhone PWA and a private admin workspace.
 
-**Data protection:** only collect transcripts from people who knowingly consent to language dataset use. Remove names, phone numbers, addresses and other identifying details before approval. This panel accepts text transcripts; it does not record or transcribe audio. Do not upload raw voice recordings without a separately designed consent, retention and access process.
+The public chat and admin voice lab both include microphone transcription and local voice playback. Audio is processed by your computer's local model services; recordings are not retained by Mira after transcription. The app does not upload audio to an AI cloud provider.
 
-The dictionary and text corpus are curated resources, not a trained TTS/STT model. Training a real Manipuri speech model requires properly licensed audio paired with accurate reviewed transcripts, a separate model pipeline, evaluation and appropriate compute. No TTS/STT features are exposed in the public user app.
+## Computer + iPhone architecture
 
-## Setup
-1. Install Python 3.10+.
-2. Install: `pip install -r requirements.txt`.
-3. Copy `.env.example` to `.env`.
-4. Set `GEMINI_API_KEY`, `MIRA_ADMIN_USERNAME`, and a long unique `MIRA_ADMIN_PASSWORD`.
-5. Run: `uvicorn app:app --host 127.0.0.1 --port 8000`.
-6. User chat: `http://127.0.0.1:8000/`; admin: `http://127.0.0.1:8000/admin`.
+The computer is the local inference server. Your iPhone 16 connects to it over your trusted home Wi-Fi and uses its local chat/STT/TTS models. The iPhone browser does not run Ollama itself. This is not an internet-hosted server: do not port-forward the app or Ollama ports. A separate on-device iOS model build would be a later project.
 
-Never commit real credentials. Use HTTPS for any hosted deployment. Set `MIRA_DB_PATH` to a persistent disk location; ephemeral server storage can lose the dictionary and corpus on restart/redeploy. Back up the database securely.
+## Quick start
 
-## Google AI Studio handoff
-See [AI_STUDIO_HANDOFF.md](AI_STUDIO_HANDOFF.md). The importer must adapt the FastAPI backend to its supported runtime while preserving server-side admin authentication, database persistence, and private admin routes. Keep admin APIs inaccessible without authentication. Do not put admin credentials in frontend source or client-side storage.
+1. Install Docker Desktop (Mac/Windows) or Docker Engine (Linux).
+2. Copy `.env.local.example` to `.env.local`.
+3. Set a strong unique `MIRA_ADMIN_PASSWORD`.
+4. Run `bash scripts/setup-local.sh` (macOS/Linux) or `scripts/setup-local.ps1` (Windows PowerShell).
+5. Open `http://localhost:8000`; admin: `http://localhost:8000/admin`.
 
-## Security before public launch
-Add rate limits and quotas to chat, CSRF protections where applicable, secure session management for admin, audit logging, database backups, and production-grade secrets management. Use HTTPS. Basic auth in this starter is a development bridge; for production, use a proper admin session/login provider with secure cookies, CSRF protection, lockout/rate limiting and password rotation.
+The setup script pulls the Ollama container and the configured chat model. Speech dependencies are included in the Mira container. Whisper downloads its model on first transcription unless prewarmed. Piper requires a voice's `.onnx` and matching `.onnx.json` files under `models/piper/`.
+
+Detailed setup, iPhone LAN access, offline preparation and language limitations: [LOCAL_MODELS.md](LOCAL_MODELS.md).
+
+## Manipuri / Meitei language lab
+
+The admin workspace includes:
+- Meitei / Manipuri dictionary CRUD.
+- Speech transcript collection, translations, source/contributor codes, explicit consent and review statuses.
+- Local voice lab for recording a sample, running local STT, and testing local TTS.
+- Export of approved transcripts with explicit consent only.
+
+**Important:** the default Piper voice is English, not Manipuri. Whisper may not accurately recognize Meitei. The app does not claim otherwise. Dictionary entries and transcripts are curated data, not a trained Meitei speech model. A good Meitei STT/TTS system requires licensed audio, native-speaker reviewed transcripts, speaker consent, training/evaluation and compute. Never approve a transcript without checking it with a fluent speaker.
+
+## Data and privacy
+
+- Chat history and preferences are stored in the browser's local storage.
+- Admin dictionary and transcript corpus are stored in `data/mira.db`.
+- Ollama weights, Whisper weights and Piper voice files stay in local model folders / Docker volumes.
+- The app does not automatically collect user speech or chat as training data.
+- Only save contributed speech/text into the admin corpus when the contributor knowingly consents.
+- Do not expose port 8000 or Ollama's port to the public internet. Keep your Wi-Fi trusted and protect the admin password.
+- Back up `data/`, `models/` and the Ollama Docker volume.
+
+## Local model configuration
+
+See `.env.local.example`. Change `MIRA_MODEL` to another model already supported by Ollama and pull it before use. Small models are faster but less capable. The correct model depends on your computer's RAM, CPU and GPU. The iPhone acts as a client and does not need to download the full model.
+
+## Development
+
+```bash
+pip install -r requirements-local.txt
+cp .env.local.example .env.local
+uvicorn app:app --host 0.0.0.0 --port 8000
+```
+
+Run Ollama separately and set `OLLAMA_BASE_URL` to its local address. For Docker, use `docker compose up -d --build`.
+
+## Current limitations
+
+- This is a local-first computer-hosted build, not yet a standalone iOS app with all models installed inside the iPhone.
+- Safari microphone access on a private LAN may require HTTPS / a trusted certificate. Text chat works without microphone permission.
+- The starter TTS voice is English. Manipuri voices and high-quality Meitei STT require language-specific models/datasets.
+- API rate limits and baseline security headers are included. Limits are per-process and are not a substitute for a shared limiter in a multi-worker/public deployment. Basic HTTP authentication is still a starter admin gate. Before exposing Mira beyond a trusted LAN, add stronger session-based auth, CSRF protection, persistent audit logs, shared rate limiting, monitoring and a security review.
+- Do not import this local stack into a cloud-only builder if the goal is fully offline operation.
+
+
+## Product roadmap and funding
+
+See [ROADMAP.md](ROADMAP.md) for the planned security, subscriptions, sponsorship and community-funding work. Payments and subscriptions are **not enabled** in this local-first starter. Do not collect payment details until account security, privacy terms, tax/compliance requirements and a verified payment provider are in place.
+
+
+## 30,000-entry Meitei dataset
+
+The admin workspace now includes a batch importer and browser for 10,000 words, 10,000 phrases and 10,000 sentences. The database starts empty; source data must be imported with provenance and license metadata, then reviewed by fluent speakers. See [DATASET_SOURCES.md](DATASET_SOURCES.md) for candidate datasets, licensing restrictions and the import format.
+
+
+### Import real Meitei datasets
+
+Use [MEITEI_DATASET_IMPORT.md](MEITEI_DATASET_IMPORT.md) and run `python scripts/prepare_meitei_datasets.py` on the Mira host after accepting the Hugging Face dataset access conditions. The script prepares 10,000 word, phrase and sentence JSON records with source/license metadata for the admin importer. The UKC word data is CC BY-NC-SA 4.0 (non-commercial); keep it out of commercial releases unless separately licensed. Generated data files remain local under `data/imported/`.

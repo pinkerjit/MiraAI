@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#101018">
-  <meta name="description" content="Mira AI — your personal text chat assistant.">
+  <meta name="description" content="Mira AI — your private local AI assistant with voice.">
   <title>Mira AI — Your personal AI</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/static/mira.svg" type="image/svg+xml">
@@ -28,7 +28,7 @@
     <main class="main-panel">
       <header class="topbar">
         <button id="mobileNew" class="icon-button mobile-new" aria-label="Start a new chat">＋</button>
-        <div class="topbar-title"><span class="mobile-brand-mark">✦</span><span>Mira</span><span class="model-pill">Gemini</span></div>
+        <div class="topbar-title"><span class="mobile-brand-mark">✦</span><span>Mira</span><span class="model-pill">Local AI</span></div>
         <div class="topbar-controls">
           <label class="language-control"><span>Language</span>
             <select id="language" aria-label="Response language">
@@ -53,7 +53,7 @@
           <div class="welcome-orb"><span>✦</span></div>
           <div class="eyebrow">YOUR AI COMPANION</div>
           <h1>How can I help<br><span>you today?</span></h1>
-          <p>Ask anything. Mira is here to help.</p>
+          <p>Chat and speak with Mira. Your AI runs on your own computer.</p>
           <div class="suggestions">
             <button class="suggestion" data-prompt="Introduce yourself and tell me how you can help."><span class="suggestion-icon">✧</span><span><b>Meet Mira</b><small>What can you help me with?</small></span><span class="suggestion-arrow">↗</span></button>
             <button class="suggestion" data-prompt="Help me plan a balanced and productive day."><span class="suggestion-icon">◷</span><span><b>Plan my day</b><small>Make today feel easier</small></span><span class="suggestion-arrow">↗</span></button>
@@ -77,11 +77,12 @@
             </div>
           </div>
         </div>
-        <p class="disclaimer">Mira can make mistakes. Check important information. Mira can make mistakes. Check important information.</p>
+        <p class="disclaimer">Mira can make mistakes. Check important information.</p>
       </footer>
     </main>
   </div>
   <script src="/static/app.js" defer></script>
   <script src="/static/advanced.js" defer></script>
+  <script src="/static/voice.js" defer></script>
 </body>
 </html>
