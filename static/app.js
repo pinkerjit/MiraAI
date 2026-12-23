@@ -53,10 +53,12 @@
     const avatar = document.createElement("div"); avatar.className = "avatar"; avatar.textContent = role === "user" ? "Y" : "✦";
     const body = document.createElement("div"); body.className = "message-body";
     const text = document.createElement("div"); text.textContent = content; body.append(text); row.append(avatar, body);
-    if (role === "assistant" && content !== "Mira is thinking…") {
+    if (content !== "Mira is thinking…") {
       const actions = document.createElement("div"); actions.className = "message-actions";
-      const speak = document.createElement("button"); speak.type = "button"; speak.className = "mini-button mira-speak";
-      speak.textContent = "🔊 Listen"; speak.dataset.text = content.slice(0, 4000); actions.append(speak); body.append(actions);
+      const copy = document.createElement("button"); copy.type = "button"; copy.className = "mini-button"; copy.textContent = "Copy"; copy.onclick = () => navigator.clipboard.writeText(content).then(() => toast("Message copied."), () => toast("Copy unavailable.")); actions.append(copy);
+      if (role === "assistant") { const speak = document.createElement("button"); speak.type = "button"; speak.className = "mini-button mira-speak"; speak.textContent = "🔊 Listen"; speak.dataset.text = content.slice(0, 4000); actions.append(speak); const regen = document.createElement("button"); regen.type = "button"; regen.className = "mini-button"; regen.textContent = "Regenerate"; regen.onclick = () => regenerateLast(); actions.append(regen); }
+      if (role === "user") { const edit = document.createElement("button"); edit.type = "button"; edit.className = "mini-button"; edit.textContent = "Edit"; edit.onclick = () => { promptEl.value = content; promptEl.focus(); }; actions.append(edit); }
+      body.append(actions);
     }
     messagesEl.append(row); $("conversation").scrollTop = $("conversation").scrollHeight; return row;
   }
