@@ -179,8 +179,8 @@ class MiraApiTests(unittest.TestCase):
             {"entry_type":"phrase","meitei_text":"ꯃꯤꯇꯩ","english_text":"Meitei",
              "transliteration":"Meitei","script":"Meitei Mayek","source":"unreviewed",
              "license":"MIT","review_status":"unreviewed"},
-            {"entry_type":"phrase","meitei_text":"ꯃꯤꯇꯩ","english_text":"Meitei",
-             "transliteration":"Meitei","script":"Meitei Mayek","source":"reviewed",
+            {"entry_type":"phrase","meitei_text":"ꯃꯤꯇꯩꯒꯤ","english_text":"Meitei",
+             "transliteration":"Meitei-2","script":"Meitei Mayek","source":"reviewed",
              "license":"MIT","review_status":"reviewed"}
         ])
         response = self.client.post("/api/language/translate", json={
@@ -189,6 +189,7 @@ class MiraApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["review_status"], "reviewed")
         self.assertEqual(response.json()["source"], "reviewed")
+        self.assertEqual(response.json()["result"], "ꯃꯤꯇꯩꯒꯤ")
 
     def test_home_and_static_assets_are_served(self):
         home = self.client.get("/")
