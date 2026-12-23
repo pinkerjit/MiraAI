@@ -1,5 +1,16 @@
 (() => {
  const $ = id => document.getElementById(id);
+ let ocrOriginalText = null;
+ function setOcrResult(text){ ocrOriginalText=String(text??""); $("ocrResult").value=ocrOriginalText; updateOcrReview(); }
+ function updateOcrReview(){
+  const current=$("ocrResult").value;
+  const changed=ocrOriginalText!==null && current!==ocrOriginalText;
+  $("ocrReviewStatus").textContent=ocrOriginalText===null?"No OCR result yet.":(changed?"Edited · original OCR preserved · review before translation.":"Unchanged · original OCR preserved.");
+  $("ocrCompare").disabled=ocrOriginalText===null;
+  $("ocrReset").disabled=ocrOriginalText===null;
+  $("ocrDownload").disabled=ocrOriginalText===null;
+  $("ocrUse").disabled=ocrOriginalText===null || !current.trim();
+ }
  const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  async function loadStatus(){
   try{
@@ -50,7 +61,7 @@
   try{
    const response=await fetch("/api/language/ocr",{method:"POST",body:form});const data=await response.json();
    if(!response.ok)throw new Error(data.detail||"OCR failed");
-   $("ocrResult").value=data.text;
+   setOcrResult(data.text);
    $("ocrNotice").textContent=data.warning+(data.confidence!==null&&data.confidence!==undefined?" Confidence: "+data.confidence:"");
   }catch(e){$("ocrNotice").textContent=e.message;}
   finally{$("ocrRun").disabled=false;$("ocrRun").textContent="Extract text";}
@@ -63,7 +74,7 @@
   try{
    const response=await fetch("/api/language/ocr/full-page",{method:"POST",body:form});const data=await response.json();
    if(!response.ok)throw new Error(data.detail||"Full-page OCR failed");
-   $("ocrResult").value=data.text;
+   setOcrResult(data.text);
    $("ocrNotice").textContent=data.warning+" Detected regions: "+data.detected_words+" · Recognised words: "+data.recognised_words+" · Lines: "+data.lines.length;
   }catch(e){$("ocrNotice").textContent=e.message;}
   finally{$("ocrFullPage").disabled=false;$("ocrFullPage").textContent="Scan full page";}
@@ -77,12 +88,17 @@
   try{
    const response=await fetch("/api/language/ocr/pdf",{method:"POST",body:form});const data=await response.json();
    if(!response.ok)throw new Error(data.detail||"PDF OCR failed");
-   $("ocrResult").value=data.text;
+   setOcrResult(data.text);
    $("ocrNotice").textContent=data.warning+" Pages: "+data.page_count+" · Detected regions: "+data.detected_words+" · Recognised words: "+data.recognised_words;
   }catch(e){$("ocrNotice").textContent=e.message;}
   finally{$("ocrPdf").disabled=false;$("ocrPdf").textContent="Scan PDF";}
  });
+ $("ocrResult").addEventListener("input",updateOcrReview);
+ $("ocrReset").addEventListener("click",()=>{if(ocrOriginalText===null)return;$("ocrResult").value=ocrOriginalText;updateOcrReview();$("ocrNotice").textContent="Restored the original OCR text.";});
+ $("ocrCompare").addEventListener("click",()=>{if(ocrOriginalText===null)return;$("ocrOriginal").textContent=ocrOriginalText;$("ocrReviewed").textContent=$("ocrResult").value;$("ocrComparison").hidden=false;});
+ $("ocrDownload").addEventListener("click",()=>{if(ocrOriginalText===null)return;const blob=new Blob([$("ocrResult").value],{type:"text/plain;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="mira-meitei-ocr-reviewed.txt";a.click();URL.revokeObjectURL(url);});
  $("ocrUse").addEventListener("click",()=>{
+  if(ocrOriginalText===null || !$("ocrResult").value.trim()){ $("ocrNotice").textContent="Run OCR and review the recognised text first.";return; }
   $("inputText").value=$("ocrResult").value;
   $("source").value=$("ocrScript").value==="auto"?"auto":$("ocrScript").value;
   $("task").value="translate";
@@ -90,5 +106,6 @@
   $("method").textContent="OCR text copied into the translation workspace. Review it before translating.";
   window.scrollTo({top:0,behavior:"smooth"});
  });
+ updateOcrReview();
  loadStatus();
 })();
