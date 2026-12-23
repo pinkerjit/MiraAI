@@ -18,7 +18,7 @@ This roadmap separates features that can be safely built into the local-first ap
   - Speech transcription: 5 requests per minute.
   - Speech generation: 20 requests per minute.
   - Registration: 5 requests per minute; login: 5 per minute; password recovery: 3 per minute.
-  - Admin API: 60 requests per minute.
+  - Admin API: 60 requests per minute; admin sign-in: 5 requests per minute.
 - HTTP security headers: content-type sniffing protection, frame denial, referrer policy, camera/microphone permission policy and same-origin resource policy.
 - Rate limits can be adjusted with `MIRA_CHAT_LIMIT`, `MIRA_TRANSCRIBE_LIMIT`, `MIRA_SPEAK_LIMIT`, `MIRA_ADMIN_API_LIMIT`, `MIRA_AUTH_REGISTER_LIMIT`, `MIRA_AUTH_LOGIN_LIMIT` and `MIRA_AUTH_RECOVERY_LIMIT`.
 
