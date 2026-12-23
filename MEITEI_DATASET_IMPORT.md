@@ -37,6 +37,18 @@ python scripts/import_mwirelabs_corpus.py --limit 1000
 
 Do not put credentials in Git or chat. The full source is about 277 MB / 1.77 million rows, so importing can take time and should be run against a backed-up server. The importer is not run automatically by GitHub Actions and no live database has been populated by this code change.
 
+## Curate a real word lexicon (CSV)
+
+Mira includes `scripts/validate_meitei_lexicon.py` for human-curated word lists. It requires these CSV columns: `meitei_text,english_text,transliteration,script,category,source,license,notes`. Every row must identify one script (`Meitei Mayek`, `Bengali script`, or `Romanized Manipuri`), an HTTPS source URL, and a license on Mira's commercial-use allowlist. It rejects unknown/non-commercial licenses, script mismatches, empty translations, and duplicate words within a script. It never extracts or invents dictionary words from sentence corpora.
+
+Run:
+
+```bash
+python scripts/validate_meitei_lexicon.py your_meitei_words.csv --output-dir data/imported/lexicon
+```
+
+The tool creates separate `meitei_words_permissive.json` and `meitei_words_sharealike.json` files plus a manifest. CC BY-SA rows are kept separate from MIT/Apache/BSD/CC0/CC BY rows. Every output record is `entry_type=word` and `review_status=unreviewed`; native-speaker review is still required before trusted use. Empty groups are not written. The validator is an intake safeguard, not proof that the supplied source license or translation is correct; verify rights and content with the source owner before importing.
+
 ## Not imported
 
 The UKC lexicon, Waseda corpus and SpeeD-TB speech dataset are non-commercial licensed and excluded from commercial Mira builds. The Romanized MIT TTS dataset is held until audio/speaker consent provenance is clarified. See [MANIPURI_OPEN_SOURCE_RESOURCES.md](MANIPURI_OPEN_SOURCE_RESOURCES.md) for the full allowlist and exclusions.
