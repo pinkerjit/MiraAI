@@ -7,7 +7,7 @@ if ! command -v docker >/dev/null 2>&1; then
 fi
 if [ ! -f .env.local ]; then
   cp .env.local.example .env.local
-  echo "Created .env.local. Edit it and set a strong MIRA_ADMIN_PASSWORD before continuing."
+  echo "Created .env.local. Edit MIRA_LOCAL_HOST to this computer's private Wi-Fi IP and set a strong MIRA_ADMIN_PASSWORD."
   read -r -p "Press Enter after editing .env.local..."
 fi
 mkdir -p data models/whisper models/piper
@@ -21,9 +21,17 @@ MODEL="$(grep '^MIRA_MODEL=' .env.local | cut -d= -f2- | tr -d '\r' | head -n1)"
 MODEL="${MODEL:-qwen2.5:3b}"
 echo "Downloading local chat model: $MODEL"
 docker compose exec ollama ollama pull "$MODEL"
-docker compose up -d --build mira
+docker compose up -d --build mira caddy
+HOST="$(grep '^MIRA_LOCAL_HOST=' .env.local | cut -d= -f2- | tr -d '\r' | head -n1)"
+echo "Waiting for local HTTPS certificate..."
+for i in $(seq 1 30); do
+  if docker compose exec -T caddy test -f /data/caddy/pki/authorities/local/root.crt >/dev/null 2>&1; then break; fi
+  sleep 2
+done
+docker compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > mira-local-root.crt || true
 echo
-echo "Mira is starting at http://localhost:8000"
-echo "Admin panel: http://localhost:8000/admin"
-echo "For iPhone access, find this computer's private Wi-Fi IP and open http://IP:8000"
-echo "Speech models are optional: see LOCAL_MODELS.md to install Whisper and Piper voice files."
+echo "Mira: https://$HOST"
+echo "Local computer only: http://localhost:8000"
+echo "Admin: https://$HOST/admin"
+echo "Transfer mira-local-root.crt to your iPhone, install the profile, then enable full trust in Settings > General > About > Certificate Trust Settings."
+echo "Whisper downloads its model on first use. Piper requires a .onnx voice + matching .onnx.json under models/piper; see LOCAL_MODELS.md."
