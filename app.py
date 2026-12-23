@@ -26,7 +26,9 @@ WHISPER_ROOT = os.getenv("WHISPER_DOWNLOAD_ROOT", str(BASE_DIR / "models" / "whi
 PIPER_MODEL = os.getenv("MIRA_PIPER_MODEL", str(BASE_DIR / "models" / "piper" / "en_US-lessac-medium.onnx"))
 ADMIN_USERNAME = os.getenv("MIRA_ADMIN_USERNAME", "").strip()
 ADMIN_PASSWORD = os.getenv("MIRA_ADMIN_PASSWORD", "")
-app = FastAPI(title="Mira AI Local", version="5.0.0")
+app = FastAPI(title="Mira AI Local", version="5.1.0")
+from auth import router as auth_router
+app.include_router(auth_router)
 security = HTTPBasic()
 
 # Lightweight per-process abuse protection. For multi-worker or public deployments,
@@ -79,6 +81,12 @@ async def security_and_rate_limit(request, call_next):
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=()"
     response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+    if request.cookies.get("mira_session") and request.method in {"POST", "PUT", "PATCH", "DELETE"} and path.startswith("/api/auth/"):
+        csrf_cookie = request.cookies.get("mira_csrf", "")
+        csrf_header = request.headers.get("x-csrf-token", "")
+        if not csrf_cookie or not csrf_header or not hmac.compare_digest(csrf_cookie, csrf_header):
+            return JSONResponse({"detail": "CSRF validation failed."}, status_code=403)
     actor = getattr(request.state, "admin_user", None)
     if actor and request.method in {"POST", "PUT", "PATCH", "DELETE"} and path.startswith("/api/admin/") and response.status_code < 400:
         try:
@@ -554,6 +562,8 @@ async def export_corpus(user:str=Depends(require_admin)):
 app.mount("/static",StaticFiles(directory=str(BASE_DIR/"static")),name="static")
 @app.get("/")
 async def home(): return FileResponse(BASE_DIR/"static"/"index.html")
+@app.get("/account")
+async def account_page(): return FileResponse(BASE_DIR/"static"/"account.html")
 @app.get("/admin")
 async def admin_page(): return FileResponse(BASE_DIR/"static"/"admin.html")
 @app.get("/manifest.webmanifest")
