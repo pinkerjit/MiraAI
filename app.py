@@ -53,20 +53,23 @@ async def security_and_rate_limit(request, call_next):
         peer = request.client.host if request.client else "unknown"
         bucket_key = f"{peer}:{path}"
         now = time.monotonic()
+        retry_after = None
         async with _rate_lock:
             bucket = _rate_buckets[bucket_key]
             while bucket and now - bucket[0] >= window:
                 bucket.popleft()
             if len(bucket) >= max(1, limit):
                 retry_after = max(1, math.ceil(window - (now - bucket[0])))
-                response = JSONResponse(
-                    {"detail": "Too many requests. Please wait and try again."},
-                    status_code=429,
-                    headers={"Retry-After": str(retry_after)},
-                )
             else:
                 bucket.append(now)
-                response = await call_next(request)
+        if retry_after is not None:
+            response = JSONResponse(
+                {"detail": "Too many requests. Please wait and try again."},
+                status_code=429,
+                headers={"Retry-After": str(retry_after)},
+            )
+        else:
+            response = await call_next(request)
     else:
         response = await call_next(request)
 
