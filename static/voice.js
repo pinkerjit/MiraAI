@@ -22,10 +22,15 @@
   speed.setAttribute("aria-label", "Voice speed");
   [["0.8","0.8×"],["1","1×"],["1.2","1.2×"],["1.5","1.5×"]].forEach(([v,l])=>speed.add(new Option(l,v)));
   speed.value = "1";
+  const pitch = document.createElement("select");
+  pitch.id = "miraVoicePitch"; pitch.className = "voice-select";
+  pitch.setAttribute("aria-label", "Device voice pitch");
+  [["0.8","Low"],["1","Normal"],["1.2","High"]].forEach(([value,label]) => pitch.add(new Option("Pitch · " + label, value)));
+  pitch.value = "1";
   const stop = document.createElement("button");
   stop.type = "button"; stop.className = "mini-button voice-stop";
   stop.id = "miraStopVoice"; stop.textContent = "Stop voice"; stop.hidden = true;
-  composer.append(mic, voiceSelect, speed, voiceMode, stop, hint);
+  composer.append(mic, voiceSelect, speed, pitch, voiceMode, stop, hint);
 
   let recorder = null, chunks = [], stream = null, activeAudio = null, activeUrl = null, activeButton = null;
   let activeUtterance = null, activeController = null, conversationMode = false, autoStarting = false;
@@ -158,6 +163,7 @@
     const selected = voiceSelect.dataset.voiceURI;
     utterance.voice = voices.find((voice) => voice.voiceURI === selected) || null;
     utterance.rate = Number(speed.value);
+    utterance.pitch = Number(pitch.value);
     utterance.onend = () => { activeUtterance = null; stop.hidden = true; button.disabled = false; button.textContent = "🔊 Listen"; setHint("Voice finished."); if (conversationMode) setTimeout(startRecording, 350); };
     utterance.onerror = () => { activeUtterance = null; stop.hidden = true; button.disabled = false; button.textContent = "🔊 Listen"; setHint("Device voice playback failed."); };
     activeUtterance = utterance; stop.hidden = false;
