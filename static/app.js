@@ -7,6 +7,8 @@
   let conversations = [];
   let activeId = null;
   let busy = false;
+  let activeController = null;
+  let activeAnswer = '';
 
   const makeId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
   const current = () => conversations.find((c) => c.id === activeId);
@@ -87,7 +89,7 @@
     if (!conversations.length) createConversation();
     else { activeId = [...conversations].sort((a, b) => b.updatedAt - a.updatedAt)[0].id; showActive(); save(); }
   }
-  function setBusy(value) { busy = value; $("sendBtn").disabled = value; $("sendBtn").textContent = value ? "…" : "↑"; }
+  function setBusy(value) { busy = value; $("sendBtn").disabled = value; $("sendBtn").textContent = value ? "…" : "↑"; $("stopBtn").hidden = !value; }
   async function sendMessage(raw) {
     const text = raw.trim(); const c = current();
     if (!text || busy || !c) return;
@@ -144,6 +146,6 @@
       $("statusText").title = s.models?.length ? "Installed models: " + s.models.join(", ") : "No installed model detected";
     } catch { $("statusText").textContent = "Backend unavailable"; }
   }
-  load(); checkStatus();
+  load(); loadModels(); checkStatus();
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 })();
