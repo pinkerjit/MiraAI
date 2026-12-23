@@ -93,6 +93,25 @@ class MiraApiTests(unittest.TestCase):
             row = conn.execute("SELECT token_hash,expires_at FROM admin_sessions").fetchone()
         self.assertNotEqual(row["token_hash"], self.client.cookies.get("mira_admin_session"))
         self.assertTrue(row["expires_at"])
+        with mira.db() as conn:
+            conn.execute("UPDATE admin_sessions SET expires_at=?",
+                         ("2000-01-01T00:00:00+00:00",))
+            conn.commit()
+        expired = self.client.get("/api/admin/session")
+        self.assertEqual(expired.status_code, 401)
+
+    def test_admin_login_rate_limit_returns_retry_after(self):
+        mira._rate_buckets.clear()
+        with patch.dict(mira.os.environ, {"MIRA_ADMIN_LOGIN_LIMIT": "1"}):
+            first = self.client.post("/api/admin/login", json={
+                "username": "wrong", "password": "wrong"
+            })
+            self.assertEqual(first.status_code, 401)
+            second = self.client.post("/api/admin/login", json={
+                "username": "wrong", "password": "wrong"
+            })
+        self.assertEqual(second.status_code, 429)
+        self.assertGreaterEqual(int(second.headers["Retry-After"]), 1)
 
     def test_admin_mutations_require_csrf_and_logout_revokes_session(self):
         self.client.post("/api/admin/login", json={
