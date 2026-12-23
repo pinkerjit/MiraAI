@@ -52,10 +52,8 @@ def translate_english_segments(text, entries, target_script):
             segments.append({"source": source_chunk, "result": best["target"], "translated": True,
                              "source_name": best["source_name"], "license": best["license"],
                              "entry_type": best["entry_type"]})
+            matched_words += best_end - position
             cursor, position = end_char, best_end
-            matched_words += best_end - (position - (best_end - position)) if False else 0
-            # Count source tokens consumed without depending on output script tokenisation.
-            matched_words += best_end - (position - (best_end - position)) if False else 0
         else:
             end_char = matches[position].end()
             source_chunk = text[start_char:end_char]
