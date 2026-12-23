@@ -1,0 +1,8 @@
+# Optional, heavyweight local Meitei TTS runtime.
+# Install only on the Mira inference host: pip install -r requirements-tts.txt
+-r requirements-local.txt
+torch>=2.2.0
+transformers>=4.46.0
+accelerate>=1.0.0
+soundfile>=0.12.1
+parler-tts>=0.2.2
