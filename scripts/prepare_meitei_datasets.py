@@ -26,7 +26,7 @@ def load_hf_pairs(limit: int):
         mm = str(row.get("meitei_mayek", "")).strip()
         if not en or not mm:
             continue
-        kind = "phrase" if len(re.findall(r"\\w+", en, flags=re.UNICODE)) <= 4 else "sentence"
+        kind = "phrase" if len(re.findall(r"\w+", en, flags=re.UNICODE)) <= 4 else "sentence"
         key = (en.casefold(), mm)
         if key in seen[kind]:
             continue
