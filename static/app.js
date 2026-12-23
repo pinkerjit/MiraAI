@@ -50,7 +50,7 @@
     $("conversationEmpty").hidden = conversations.length > 0;
   }
   function renderFormattedText(element, content) {
-    const parts = content.split(/```([\\w+-]*)\\n([\\s\\S]*?)```/g);
+    const parts = content.split(/```([\w+-]*)\n([\s\S]*?)```/g);
     for (let i = 0; i < parts.length; i += 3) {
       if (parts[i]) element.append(document.createTextNode(parts[i]));
       if (i + 2 < parts.length) { const pre = document.createElement("pre"); const code = document.createElement("code"); if (parts[i + 1]) code.className = "language-" + parts[i + 1]; code.textContent = parts[i + 2]; pre.append(code); element.append(pre); }
