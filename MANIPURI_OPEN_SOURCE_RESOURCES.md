@@ -30,6 +30,10 @@ Mira's policy is to use only resources with a clear license that permits commerc
 - MIT and Apache require preserving license/copyright notices. CC BY-SA requires attribution, indication of changes and ShareAlike for adaptations.
 - Do not train speech models on audio without documented speaker consent and rights for the intended use.
 
+## Translation and model status
+
+The English–Meitei Mayek parallel dataset is suitable for retrieval-based exact matches and future model training, but no trained translation model is included by default. The Bengali-script MWirelabs resource is monolingual and does not supply aligned English translations. Romanized Manipuri translation and script conversion require separately licensed, aligned and native-speaker-reviewed resources. NE-OCR remains a candidate component and is not integrated into the running app.
+
 ## Import status
 
 The existing GitHub Actions preparation workflow prepares 10,000 phrase-like and 10,000 sentence-like records from the MIT translation dataset. It does not populate the live SQLite database automatically. The 1.77M-row CC BY-SA corpus is approved for a separate bulk-import pipeline; it has not yet been imported. No 30,000-entry completion is claimed.
