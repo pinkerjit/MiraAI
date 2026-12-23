@@ -1,125 +1,159 @@
 const $ = (id) => document.getElementById(id);
 const messagesEl = $("messages");
 const promptEl = $("prompt");
+const STORAGE_KEY = "mira-ai-chat-v2";
 let history = [];
 let recognition = null;
 let listening = false;
+let autoSpeak = true;
+let currentUtterance = null;
 
-function addMessage(role, content, speakable = false) {
-  $("welcome").style.display = "none";
+function loadHistory() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    if (Array.isArray(saved)) history = saved.filter(m => ["user","assistant"].includes(m.role) && typeof m.content === "string").slice(-60);
+  } catch { history = []; }
+  if (history.length) {
+    $("welcome").hidden = true;
+    history.forEach(m => renderMessage(m.role, m.content));
+  }
+}
+function saveHistory() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(-60))); } catch {}
+}
+function renderMessage(role, content) {
   const row = document.createElement("div");
   row.className = `message ${role}`;
   const avatar = document.createElement("div");
   avatar.className = "avatar";
   avatar.textContent = role === "user" ? "Y" : "✦";
-  const bodyWrap = document.createElement("div");
-  bodyWrap.className = "message-body";
+  const body = document.createElement("div");
+  body.className = "message-body";
   const text = document.createElement("div");
   text.textContent = content;
-  bodyWrap.appendChild(text);
-  if (role === "assistant" && speakable) {
+  body.appendChild(text);
+  if (role === "assistant") {
     const actions = document.createElement("div");
     actions.className = "message-actions";
     const play = document.createElement("button");
-    play.className = "mini-btn";
+    play.className = "mini-button";
     play.textContent = "▶ Listen";
-    play.onclick = () => speak(content, play);
+    play.type = "button";
+    play.addEventListener("click", () => speak(content));
     actions.appendChild(play);
-    bodyWrap.appendChild(actions);
+    body.appendChild(actions);
   }
-  row.append(avatar, bodyWrap);
+  row.append(avatar, body);
   messagesEl.appendChild(row);
-  row.scrollIntoView({behavior:"smooth", block:"end"});
+  $("conversation").scrollTop = $("conversation").scrollHeight;
   return row;
+}
+function addMessage(role, content) {
+  if (role === "user") $("welcome").hidden = true;
+  return renderMessage(role, content);
 }
 function setBusy(busy) {
   $("sendBtn").disabled = busy;
   $("sendBtn").textContent = busy ? "…" : "↑";
 }
-async function sendMessage(text) {
-  text = text.trim();
+async function sendMessage(rawText) {
+  const text = rawText.trim();
   if (!text || $("sendBtn").disabled) return;
+  speechSynthesis?.cancel?.();
   addMessage("user", text);
   history.push({role:"user", content:text});
+  saveHistory();
   promptEl.value = "";
   promptEl.style.height = "auto";
   setBusy(true);
-  const waiting = addMessage("assistant", "Thinking…");
+  const waiting = addMessage("assistant", "Mira is thinking…");
   waiting.querySelector(".message-body").classList.add("typing");
   try {
     const response = await fetch("/api/chat", {
-      method:"POST", headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({messages:history, language:$("language").value})
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({messages:history.slice(-30), language:$("language").value})
     });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.detail || "Could not reach the AI model.");
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Mira could not get a response.");
     waiting.remove();
     history.push({role:"assistant", content:data.reply});
-    addMessage("assistant", data.reply, true);
-    if ($("autoSpeak").checked) speak(data.reply);
-  } catch (err) {
+    saveHistory();
+    addMessage("assistant", data.reply);
+    if (autoSpeak) speak(data.reply);
+  } catch (error) {
     waiting.remove();
-    addMessage("assistant", `I couldn't connect: ${err.message}\n\nCheck that Ollama is running and the selected model has been downloaded.`);
+    addMessage("assistant", `I couldn't connect: ${error.message}`);
   } finally {
     setBusy(false);
     promptEl.focus();
   }
 }
-async function speak(text, button) {
-  const voiceByLang = {"English":"af_heart","Hindi":"hf_alpha","Spanish":"ef_dora","French":"ff_siwis","Japanese":"jf_alpha","Mandarin Chinese":"zf_xiaobei","Italian":"if_sara","Portuguese":"pf_dora"};
-  const selected = $("language").value;
-  const voice = voiceByLang[selected] || "af_heart";
-  if (button) { button.disabled = true; button.textContent = "Generating…"; }
-  try {
-    const response = await fetch("/api/tts", {
-      method:"POST", headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({text, voice})
-    });
-    if (!response.ok) {
-      const err = await response.json().catch(()=>({}));
-      throw new Error(err.detail || "Kokoro TTS is unavailable.");
-    }
-    const blob = await response.blob();
-    const url = URL.createObjectURL(blob);
-    const audio = new Audio(url);
-    audio.onended = () => URL.revokeObjectURL(url);
-    await audio.play();
-  } catch (err) {
-    if ("speechSynthesis" in window) {
-      const utterance = new SpeechSynthesisUtterance(text);
-      const langMap = {"English":"en-US","Hindi":"hi-IN","Spanish":"es-ES","French":"fr-FR","Japanese":"ja-JP","Mandarin Chinese":"zh-CN","Italian":"it-IT","Portuguese":"pt-BR"};
-      utterance.lang = langMap[selected] || "en-US";
-      speechSynthesis.speak(utterance);
-      $("micHint").textContent = "Using browser voice fallback";
-    } else { alert(err.message); }
-  } finally {
-    if (button) { button.disabled = false; button.textContent = "▶ Listen"; }
+function speak(text) {
+  if (!("speechSynthesis" in window)) {
+    $("micHint").textContent = "Speech output is not supported in this browser.";
+    return;
   }
+  speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  const langMap = {
+    "English":"en-US","Hindi":"hi-IN","Manipuri":"mni-IN","Bengali":"bn-IN",
+    "Assamese":"as-IN","Spanish":"es-ES","French":"fr-FR","Japanese":"ja-JP",
+    "Mandarin Chinese":"zh-CN"
+  };
+  const selected = $("language").value;
+  utterance.lang = langMap[selected] || (selected === "auto" ? navigator.language : "en-US");
+  utterance.rate = 1;
+  utterance.pitch = 1;
+  currentUtterance = utterance;
+  utterance.onstart = () => $("stopSpeak").hidden = false;
+  utterance.onend = utterance.onerror = () => {
+    $("stopSpeak").hidden = true;
+    currentUtterance = null;
+  };
+  speechSynthesis.speak(utterance);
 }
+$("stopSpeak").addEventListener("click", () => {
+  speechSynthesis?.cancel?.();
+  $("stopSpeak").hidden = true;
+});
+$("voiceToggle").addEventListener("click", () => {
+  autoSpeak = !autoSpeak;
+  $("voiceToggle").classList.toggle("active", autoSpeak);
+  $("voiceToggle").setAttribute("aria-pressed", String(autoSpeak));
+  $("voiceToggle").lastElementChild.textContent = autoSpeak ? "Voice on" : "Voice off";
+  if (!autoSpeak) speechSynthesis?.cancel?.();
+});
 $("sendBtn").addEventListener("click", () => sendMessage(promptEl.value));
-promptEl.addEventListener("keydown", e => {
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(promptEl.value); }
+promptEl.addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    sendMessage(promptEl.value);
+  }
 });
 promptEl.addEventListener("input", () => {
   promptEl.style.height = "auto";
-  promptEl.style.height = Math.min(promptEl.scrollHeight, 180) + "px";
+  promptEl.style.height = Math.min(promptEl.scrollHeight, 160) + "px";
 });
 function newChat() {
   history = [];
+  saveHistory();
   messagesEl.innerHTML = "";
-  $("welcome").style.display = "";
+  $("welcome").hidden = false;
   promptEl.value = "";
+  speechSynthesis?.cancel?.();
   promptEl.focus();
 }
-$("newChat").onclick = newChat;
-$("mobileNew").onclick = newChat;
-document.querySelectorAll(".suggestion").forEach(btn => btn.onclick = () => sendMessage(btn.dataset.prompt));
-
-function initSpeechRecognition() {
+$("newChat").addEventListener("click", newChat);
+$("mobileNew").addEventListener("click", newChat);
+document.querySelectorAll(".suggestion").forEach(button => {
+  button.addEventListener("click", () => sendMessage(button.dataset.prompt));
+});
+function setupSpeechRecognition() {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
-    $("micHint").textContent = "Voice input not supported in this browser";
-    $("micBtn").disabled = true;
+    $("micHint").textContent = "Use your iPhone keyboard's dictation if unavailable";
+    $("micBtn").title = "Speech recognition is not available in this browser";
     return;
   }
   recognition = new SpeechRecognition();
@@ -128,39 +162,56 @@ function initSpeechRecognition() {
   recognition.onresult = event => {
     let finalText = "";
     for (let i = event.resultIndex; i < event.results.length; i++) {
-      const transcript = event.results[i][0].transcript;
-      if (event.results[i].isFinal) finalText += transcript;
+      if (event.results[i].isFinal) finalText += event.results[i][0].transcript;
     }
-    if (finalText) promptEl.value = (promptEl.value + " " + finalText).trim();
+    if (finalText) {
+      promptEl.value = (promptEl.value + " " + finalText).trim();
+      promptEl.dispatchEvent(new Event("input"));
+    }
   };
   recognition.onend = () => {
     listening = false;
     $("micBtn").classList.remove("listening");
-    $("micHint").textContent = "Use microphone";
+    $("micHint").textContent = "Tap to talk";
   };
-  recognition.onerror = e => {
-    $("micHint").textContent = e.error === "not-allowed" ? "Allow microphone access" : `Mic: ${e.error}`;
+  recognition.onerror = event => {
+    listening = false;
+    $("micBtn").classList.remove("listening");
+    $("micHint").textContent = event.error === "not-allowed" ? "Allow microphone access" : "Voice input unavailable";
   };
 }
-$("micBtn").onclick = () => {
-  if (!recognition) return;
+$("micBtn").addEventListener("click", () => {
+  if (!recognition) {
+    $("micHint").textContent = "Tap the keyboard microphone for dictation";
+    promptEl.focus();
+    return;
+  }
   if (listening) { recognition.stop(); return; }
-  const lang = $("language").value;
-  const map = {"English":"en-US","Hindi":"hi-IN","Spanish":"es-ES","French":"fr-FR","Japanese":"ja-JP","Mandarin Chinese":"zh-CN","Italian":"it-IT","Portuguese":"pt-BR"};
-  recognition.lang = map[lang] || navigator.language || "en-US";
+  const langMap = {"English":"en-US","Hindi":"hi-IN","Manipuri":"mni-IN","Bengali":"bn-IN","Assamese":"as-IN","Spanish":"es-ES","French":"fr-FR","Japanese":"ja-JP","Mandarin Chinese":"zh-CN"};
+  recognition.lang = langMap[$("language").value] || navigator.language || "en-US";
   listening = true;
   $("micBtn").classList.add("listening");
   $("micHint").textContent = "Listening…";
-  recognition.start();
-};
-initSpeechRecognition();
+  try { recognition.start(); } catch {
+    listening = false;
+    $("micBtn").classList.remove("listening");
+    $("micHint").textContent = "Please try the microphone again";
+  }
+});
 async function checkStatus() {
   try {
-    const r = await fetch("/api/health");
-    const s = await r.json();
-    const ready = s.ollama === "connected" && s.model_available;
+    const response = await fetch("/api/health");
+    const status = await response.json();
+    const ready = status.configured === true;
     $("statusDot").classList.toggle("ok", ready);
-    $("statusText").textContent = ready ? (s.tts === "connected" ? "AI and voice ready" : "AI ready · browser voice fallback") : "AI model not ready";
-  } catch { $("statusText").textContent = "Backend unavailable"; }
+    $("statusText").textContent = ready ? `Connected · ${status.model}` : "Gemini key needed";
+  } catch {
+    $("statusText").textContent = "Backend unavailable";
+  }
 }
+loadHistory();
+setupSpeechRecognition();
 checkStatus();
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+}
