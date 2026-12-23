@@ -39,6 +39,7 @@ MIRA_MEITEI_MODEL = os.getenv("MIRA_MEITEI_MODEL", "").strip()
 MIRA_OCR_URL = os.getenv("MIRA_OCR_URL", "").strip().rstrip("/")
 MIRA_OCR_PROVIDER = os.getenv("MIRA_OCR_PROVIDER", "external").strip().lower()
 _ne_ocr_model = None
+_ne_ocr_detector = None
 _ne_ocr_lock = asyncio.Lock()
 ADMIN_USERNAME = os.getenv("MIRA_ADMIN_USERNAME", "").strip()
 ADMIN_PASSWORD = os.getenv("MIRA_ADMIN_PASSWORD", "")
@@ -57,6 +58,7 @@ MIRA_RATE_LIMITS = {
     "/api/voice/transcribe": (int(os.getenv("MIRA_TRANSCRIBE_LIMIT", "5")), 60),
     "/api/voice/speak": (int(os.getenv("MIRA_SPEAK_LIMIT", "20")), 60),
     "/api/language/ocr": (int(os.getenv("MIRA_OCR_LIMIT", "5")), 60),
+    "/api/language/ocr/full-page": (int(os.getenv("MIRA_OCR_FULL_PAGE_LIMIT", "2")), 60),
     "/api/auth/register": (int(os.getenv("MIRA_AUTH_REGISTER_LIMIT", "5")), 60),
     "/api/auth/login": (int(os.getenv("MIRA_AUTH_LOGIN_LIMIT", "5")), 60),
     "/api/auth/password/forgot": (int(os.getenv("MIRA_AUTH_RECOVERY_LIMIT", "3")), 60),
@@ -936,6 +938,126 @@ async def meitei_ocr(file: UploadFile = File(...), script: str = Form("auto")):
         raise HTTPException(502, "Cannot reach the configured OCR service.")
     except (ValueError, KeyError):
         raise HTTPException(502, "OCR service returned an invalid response.")
+
+
+def _ne_ocr_full_page_predict(raw: bytes) -> dict:
+    """Detect word boxes on a full page, then recognise each crop with NE-OCR."""
+    global _ne_ocr_detector
+    try:
+        import numpy as np
+        from PIL import Image
+        from doctr.models import detection_predictor
+    except ImportError as exc:
+        raise RuntimeError("Full-page OCR dependencies are missing. Install requirements-ocr.txt on the Mira host.") from exc
+
+    with Image.open(io.BytesIO(raw)) as opened:
+        if opened.width * opened.height > 40000000:
+            raise ValueError("Image dimensions exceed the 40-megapixel safety limit.")
+        page = opened.convert("RGB")
+    page_array = np.asarray(page, dtype=np.uint8)
+
+    if _ne_ocr_detector is None:
+        _ne_ocr_detector = detection_predictor(
+            arch="db_mobilenet_v3_large",
+            pretrained=True,
+            assume_straight_pages=True,
+            preserve_aspect_ratio=True,
+            batch_size=1,
+        )
+    detections = _ne_ocr_detector([page_array])
+    boxes = detections[0].get("words") if detections and isinstance(detections[0], dict) else None
+    if boxes is None or len(boxes) == 0:
+        return {"text": "", "lines": [], "detected_words": 0, "page_width": page.width, "page_height": page.height}
+    if len(boxes) > 200:
+        raise ValueError("This page contains too many detected text regions (maximum 200). Split the page into sections.")
+
+    height, width = page.height, page.width
+    regions = []
+    for box in boxes:
+        x0, y0, x1, y1 = [float(v) for v in box[:4]]
+        score = float(box[4]) if len(box) > 4 else 1.0
+        if score < 0.15:
+            continue
+        left = max(0, int(x0 * width) - 3)
+        top = max(0, int(y0 * height) - 3)
+        right = min(width, int(x1 * width) + 4)
+        bottom = min(height, int(y1 * height) + 4)
+        if right - left < 3 or bottom - top < 3:
+            continue
+        regions.append({"box": (left, top, right, bottom), "cy": (top + bottom) / 2, "h": bottom - top})
+
+    regions.sort(key=lambda item: (item["cy"], item["box"][0]))
+    lines = []
+    for region in regions:
+        target = None
+        for line in reversed(lines[-4:]):
+            line_center = sum(item["cy"] for item in line) / len(line)
+            line_height = sorted(item["h"] for item in line)[len(line)//2]
+            if abs(region["cy"] - line_center) <= max(8, 0.65 * max(line_height, region["h"])):
+                target = line
+                break
+        if target is None:
+            lines.append([region])
+        else:
+            target.append(region)
+
+    recognised_lines = []
+    recognised_words = 0
+    for line in lines:
+        words = []
+        for region in sorted(line, key=lambda item: item["box"][0]):
+            crop = page.crop(region["box"])
+            buffer = io.BytesIO()
+            crop.save(buffer, format="PNG")
+            recognised = _ne_ocr_predict(buffer.getvalue()).strip()
+            if recognised:
+                words.append(recognised)
+                recognised_words += 1
+        if words:
+            recognised_lines.append(" ".join(words))
+    return {
+        "text": "\n".join(recognised_lines),
+        "lines": recognised_lines,
+        "detected_words": len(regions),
+        "recognised_words": recognised_words,
+        "page_width": width,
+        "page_height": height,
+    }
+
+
+@app.post("/api/language/ocr/full-page")
+async def meitei_ocr_full_page(file: UploadFile = File(...), script: str = Form("auto")):
+    allowed_types = {"image/jpeg", "image/png", "image/webp", "image/tiff", "image/bmp"}
+    if file.content_type not in allowed_types:
+        raise HTTPException(415, "Upload a JPG, PNG, WEBP, TIFF or BMP image. PDF OCR is not enabled yet.")
+    if script not in {"auto", "Meitei Mayek", "Bengali script"}:
+        raise HTTPException(422, "Unsupported OCR script selection.")
+    raw = await file.read(10 * 1024 * 1024 + 1)
+    if not raw or len(raw) > 10 * 1024 * 1024:
+        raise HTTPException(413, "Image must be between 1 byte and 10 MB.")
+    if MIRA_OCR_PROVIDER != "ne-ocr":
+        raise HTTPException(503, "Set MIRA_OCR_PROVIDER=ne-ocr and install requirements-ocr.txt to enable full-page OCR.")
+    try:
+        async with _ne_ocr_lock:
+            result = await asyncio.wait_for(asyncio.to_thread(_ne_ocr_full_page_predict, raw), timeout=300.0)
+        if not result["text"]:
+            raise HTTPException(422, "No text regions were recognised. Try a sharper, upright page image.")
+        return {
+            **result,
+            "script": script,
+            "provider": "docTR DBNet + MWirelabs/ne-ocr",
+            "warning": "Experimental full-page pipeline. docTR detects word regions; NE-OCR reads each crop. Reading order and word grouping may be imperfect. Review every character with a fluent Meitei reader. Image is processed in memory and is not saved by Mira."
+        }
+    except HTTPException:
+        raise
+    except asyncio.TimeoutError:
+        raise HTTPException(504, "Full-page OCR timed out.")
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc))
+    except ValueError as exc:
+        raise HTTPException(413, str(exc))
+    except Exception:
+        raise HTTPException(502, "Full-page OCR could not process this image. Check optional model installation and image quality.")
 
 @app.get("/api/language/status")
 async def meitei_language_status():
