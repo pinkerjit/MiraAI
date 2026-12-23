@@ -1,7 +1,8 @@
-import os, base64, sqlite3, hmac, tempfile, subprocess, shutil, asyncio, time, math
+import os, base64, sqlite3, hmac, tempfile, subprocess, shutil, asyncio, time, math, secrets, hashlib
 from collections import defaultdict, deque
 from pathlib import Path
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 
 import httpx
 from dotenv import load_dotenv
@@ -9,7 +10,6 @@ from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Form, Req
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field, field_validator
 
 load_dotenv()
@@ -33,7 +33,8 @@ ADMIN_PASSWORD = os.getenv("MIRA_ADMIN_PASSWORD", "")
 app = FastAPI(title="Mira AI Local", version="5.1.0")
 from auth import router as auth_router
 app.include_router(auth_router)
-security = HTTPBasic()
+ADMIN_SESSION_HOURS = max(1, int(os.getenv("MIRA_ADMIN_SESSION_HOURS", "8")))
+ADMIN_COOKIE_SECURE = os.getenv("MIRA_COOKIE_SECURE", "false").lower() == "true"
 
 # Lightweight per-process abuse protection. For multi-worker or public deployments,
 # replace this with a shared Redis-backed limiter at the reverse proxy/API gateway.
@@ -57,9 +58,16 @@ async def security_and_rate_limit(request, call_next):
         csrf_header = request.headers.get("x-csrf-token", "")
         if not csrf_cookie or not csrf_header or not hmac.compare_digest(csrf_cookie, csrf_header):
             return JSONResponse({"detail": "CSRF validation failed."}, status_code=403)
+    if request.cookies.get("mira_admin_session") and request.method in {"POST", "PUT", "PATCH", "DELETE"} and path.startswith("/api/admin/") and path != "/api/admin/login":
+        csrf_cookie = request.cookies.get("mira_admin_csrf", "")
+        csrf_header = request.headers.get("x-csrf-token", "")
+        if not csrf_cookie or not csrf_header or not hmac.compare_digest(csrf_cookie, csrf_header):
+            return JSONResponse({"detail": "Admin CSRF validation failed."}, status_code=403)
 
     limit_config = MIRA_RATE_LIMITS.get(path)
-    if path.startswith("/api/admin"):
+    if path == "/api/admin/login":
+        limit_config = (int(os.getenv("MIRA_ADMIN_LOGIN_LIMIT", "5")), 60)
+    elif path.startswith("/api/admin"):
         limit_config = (int(os.getenv("MIRA_ADMIN_API_LIMIT", "60")), 60)
 
     if limit_config:
@@ -128,6 +136,12 @@ def db():
             id INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT NOT NULL,
             action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '',
             source_ip TEXT NOT NULL DEFAULT '', created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS admin_sessions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            token_hash TEXT NOT NULL UNIQUE,
+            username TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL)""")
         conn.execute("""CREATE TABLE IF NOT EXISTS language_entries (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             entry_type TEXT NOT NULL CHECK(entry_type IN ('word','phrase','sentence')),
@@ -143,15 +157,64 @@ def db():
     finally:
         conn.close()
 
-def require_admin(request: Request, credentials: HTTPBasicCredentials = Depends(security)):
+def require_admin(request: Request):
+    token = request.cookies.get("mira_admin_session", "")
+    if not token:
+        raise HTTPException(401, "Admin sign-in required.")
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    now = datetime.now(timezone.utc).isoformat()
+    with db() as conn:
+        row = conn.execute(
+            "SELECT username FROM admin_sessions WHERE token_hash=? AND expires_at>?",
+            (token_hash, now),
+        ).fetchone()
+        if not row:
+            conn.execute("DELETE FROM admin_sessions WHERE token_hash=?", (token_hash,))
+            conn.commit()
+            raise HTTPException(401, "Admin session expired. Please sign in again.")
+    request.state.admin_user = row["username"]
+    return row["username"]
+
+
+@app.post("/api/admin/login")
+async def admin_login(payload: dict, request: Request, response: Response):
+    username = payload.get("username", "")
+    password = payload.get("password", "")
+    if not isinstance(username, str) or not isinstance(password, str):
+        raise HTTPException(400, "Enter your admin username and password.")
     if not ADMIN_USERNAME or not ADMIN_PASSWORD:
         raise HTTPException(503, "Set MIRA_ADMIN_USERNAME and MIRA_ADMIN_PASSWORD in .env.local.")
-    ok_user = hmac.compare_digest(credentials.username.encode(), ADMIN_USERNAME.encode())
-    ok_pass = hmac.compare_digest(credentials.password.encode(), ADMIN_PASSWORD.encode())
+    ok_user = hmac.compare_digest(username.encode(), ADMIN_USERNAME.encode())
+    ok_pass = hmac.compare_digest(password.encode(), ADMIN_PASSWORD.encode())
     if not (ok_user and ok_pass):
-        raise HTTPException(401, "Invalid admin credentials", headers={"WWW-Authenticate": "Basic"})
-    request.state.admin_user = credentials.username
-    return credentials.username
+        raise HTTPException(401, "Admin username or password is incorrect.")
+    token = secrets.token_urlsafe(48)
+    csrf = secrets.token_urlsafe(32)
+    now = datetime.now(timezone.utc)
+    expires = (now + timedelta(hours=ADMIN_SESSION_HOURS)).isoformat()
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO admin_sessions(token_hash,username,created_at,expires_at) VALUES(?,?,?,?)",
+            (hashlib.sha256(token.encode()).hexdigest(), ADMIN_USERNAME, now.isoformat(), expires),
+        )
+        conn.commit()
+    response.set_cookie("mira_admin_session", token, max_age=ADMIN_SESSION_HOURS*3600,
+                        httponly=True, secure=ADMIN_COOKIE_SECURE, samesite="strict", path="/")
+    response.set_cookie("mira_admin_csrf", csrf, max_age=ADMIN_SESSION_HOURS*3600,
+                        httponly=False, secure=ADMIN_COOKIE_SECURE, samesite="strict", path="/")
+    request.state.admin_user = ADMIN_USERNAME
+    return {"authenticated": True, "username": ADMIN_USERNAME, "expires_at": expires}
+
+
+@app.post("/api/admin/logout")
+async def admin_logout(request: Request, response: Response, user: str = Depends(require_admin)):
+    token = request.cookies.get("mira_admin_session", "")
+    with db() as conn:
+        conn.execute("DELETE FROM admin_sessions WHERE token_hash=?", (hashlib.sha256(token.encode()).hexdigest(),))
+        conn.commit()
+    response.delete_cookie("mira_admin_session", path="/")
+    response.delete_cookie("mira_admin_csrf", path="/")
+    return {"logged_out": True}
 
 class Message(BaseModel):
     role: str
@@ -500,7 +563,7 @@ async def generate_image(payload: ImageRequest):
     
 @app.get("/api/admin/session")
 async def admin_session(user: str = Depends(require_admin)):
-    return {"authenticated":True,"username":user}
+    return {"authenticated": True, "username": user}
 @app.get("/api/language/status")
 async def meitei_language_status():
     with db() as c:
