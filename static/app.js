@@ -58,7 +58,7 @@
       const actions = document.createElement("div"); actions.className = "message-actions";
       const copy = document.createElement("button"); copy.type = "button"; copy.className = "mini-button"; copy.textContent = "Copy"; copy.onclick = () => navigator.clipboard.writeText(content).then(() => toast("Message copied."), () => toast("Copy unavailable.")); actions.append(copy);
       if (role === "assistant") { const speak = document.createElement("button"); speak.type = "button"; speak.className = "mini-button mira-speak"; speak.textContent = "🔊 Listen"; speak.dataset.text = content.slice(0, 4000); actions.append(speak); const regen = document.createElement("button"); regen.type = "button"; regen.className = "mini-button"; regen.textContent = "Regenerate"; regen.onclick = () => regenerateLast(); actions.append(regen); }
-      if (role === "user") { const edit = document.createElement("button"); edit.type = "button"; edit.className = "mini-button"; edit.textContent = "Edit"; edit.onclick = () => { promptEl.value = content; promptEl.focus(); }; actions.append(edit); }
+      if (role === "user") { const edit = document.createElement("button"); edit.type = "button"; edit.className = "mini-button"; edit.textContent = "Edit"; edit.onclick = () => { const c = current(); editingIndex = c ? c.messages.map(m => m.role + "|" + m.content).lastIndexOf("user|" + content) : null; promptEl.value = content; promptEl.focus(); }; actions.append(edit); }
       body.append(actions);
     }
     messagesEl.append(row); $("conversation").scrollTop = $("conversation").scrollHeight; return row;
@@ -96,14 +96,16 @@
   async function sendMessage(raw) {
     const text = raw.trim(); const c = current();
     if (!text || busy || !c) return;
-    $("welcome").hidden = true; c.messages.push({ role: "user", content: text }); renderMessage("user", text);
+    $("welcome").hidden = true;
+    if (editingIndex !== null) { c.messages = c.messages.slice(0, editingIndex); c.messages.push({ role: "user", content: text }); editingIndex = null; showActive(); }
+    else { c.messages.push({ role: "user", content: text }); renderMessage("user", text); }
     c.title = c.title === "New conversation" ? titleFor(c.messages) : c.title;
     persistActive(); promptEl.value = ""; promptEl.style.height = "auto"; setBusy(true);
     const waiting = renderMessage("assistant", "Mira is thinking…"); waiting.querySelector(".message-body").classList.add("typing");
     try {
       activeController = new AbortController(); activeAnswer = "";
       const response = await fetch("/api/chat/stream", { method: "POST", headers: { "Content-Type": "application/json" }, signal: activeController.signal,
-        body: JSON.stringify({ messages: c.messages.slice(-30), language: $("language").value, model: $("modelSelect").value, mode: $("assistantMode").value }) });
+        body: JSON.stringify({ messages: c.messages.slice(-30), language: $("language").value, model: $("modelSelect").value, mode: $("assistantMode").value, web_search: $("webSearchToggle").checked }) });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
         throw new Error(data.detail || "Mira could not get a response.");
@@ -143,6 +145,7 @@
   $("sendBtn").addEventListener("click", () => sendMessage(promptEl.value));
   $("stopBtn").addEventListener("click", () => { if (activeController) activeController.abort(); });
   $("conversationSearch").addEventListener("input", renderConversationList);
+  $("imageBtn").addEventListener("click", async () => { const prompt = promptEl.value.trim(); if (!prompt) { toast("Enter an image description first."); return; } $("imageBtn").disabled = true; try { const response = await fetch("/api/images/generate", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({prompt}) }); const data = await response.json(); if (!response.ok) throw new Error(data.detail || "Image generation failed."); const img = document.createElement("img"); img.src = data.image; img.alt = prompt; img.style.maxWidth = "100%"; img.style.borderRadius = "16px"; const row = document.createElement("div"); row.className = "message assistant"; const body = document.createElement("div"); body.className = "message-body"; body.append(img); row.append(body); messagesEl.append(row); promptEl.value = ""; } catch (error) { toast(error.message); } finally { $("imageBtn").disabled = false; } });
   promptEl.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(promptEl.value); } });
   promptEl.addEventListener("input", () => { promptEl.style.height = "auto"; promptEl.style.height = Math.min(promptEl.scrollHeight, 160) + "px"; });
   $("newChat").addEventListener("click", createConversation); $("mobileNew").addEventListener("click", createConversation);
