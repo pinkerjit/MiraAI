@@ -213,6 +213,27 @@ class MiraApiTests(unittest.TestCase):
         })
         self.assertEqual(response.status_code, 422)
 
+    def test_meitei_ocr_requires_configured_provider(self):
+        with patch.object(mira, "MIRA_OCR_URL", ""):
+            response = self.client.post("/api/language/ocr",
+                files={"file":("sample.png",b"fake-image","image/png")},
+                data={"script":"Meitei Mayek"})
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("MIRA_OCR_URL", response.json()["detail"])
+
+    def test_meitei_ocr_rejects_non_image_uploads(self):
+        response = self.client.post("/api/language/ocr",
+            files={"file":("sample.pdf",b"%PDF","application/pdf")},
+            data={"script":"auto"})
+        self.assertEqual(response.status_code, 415)
+
+    def test_meitei_ocr_rejects_unsupported_script(self):
+        with patch.object(mira, "MIRA_OCR_URL", "http://ocr.local/recognize"):
+            response = self.client.post("/api/language/ocr",
+                files={"file":("sample.png",b"fake-image","image/png")},
+                data={"script":"Romanized Manipuri"})
+        self.assertEqual(response.status_code, 422)
+
     def test_home_and_static_assets_are_served(self):
         home = self.client.get("/")
         self.assertEqual(home.status_code, 200)
