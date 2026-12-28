@@ -1,9 +1,54 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101018"><title>Mira AI · Account</title><link rel="stylesheet" href="/static/style.css"><style>
-body{min-height:100vh;display:grid;place-items:center;background:#101018;color:#f7f7fb;font-family:system-ui}.account{width:min(92vw,480px);padding:28px;border:1px solid #ffffff22;border-radius:24px;background:#ffffff0b;backdrop-filter:blur(24px)}input,button{box-sizing:border-box;width:100%;padding:13px;margin:7px 0;border-radius:12px;border:1px solid #ffffff2c;background:#ffffff0d;color:inherit}button{cursor:pointer;background:#d8c5ff;color:#171321;font-weight:700}.hidden{display:none}a{color:#d8c5ff}small{color:#aaa}
-</style></head><body><main class="account"><h1>✦ Mira Account</h1><p>Manage your private account and synced conversations.</p>
-<section id="register"><h2>Create account</h2><input id="name" placeholder="Display name" maxlength="80"><input id="email" type="email" placeholder="Email"><input id="password" type="password" placeholder="Password (12+ characters)" minlength="12"><button id="signup">Create account</button><p>Already registered? <a href="#" id="showLogin">Sign in</a></p></section>
-<section id="login" class="hidden"><h2>Welcome back</h2><input id="loginEmail" type="email" placeholder="Email"><input id="loginPassword" type="password" placeholder="Password"><button id="signin">Sign in</button><p>New to Mira? <a href="#" id="showRegister">Create an account</a></p><p><a href="#" id="showForgot">Forgot password?</a></p></section>
-<section id="forgot" class="hidden"><h2>Reset your password</h2><input id="forgotEmail" type="email" placeholder="Account email"><button id="sendReset">Send reset link</button><p><a href="#" id="backLogin">Back to sign in</a></p></section>
-<section id="profile" class="hidden"><h2>Your profile</h2><p id="who"></p><input id="newName" placeholder="Display name"><button id="saveName">Save profile</button><h3>Sessions and devices</h3><div id="sessions"></div><button id="export">Export account data</button><button id="logout">Sign out</button><hr><h3>Delete account</h3><input id="deletePassword" type="password" placeholder="Confirm current password"><button id="delete">Permanently delete account</button></section>
-<p id="status" role="status"></p><small>Password recovery requires SMTP settings on the Mira server. Set MIRA_COOKIE_SECURE=true behind HTTPS for public hosting.</small><p><a href="/">Return to Mira chat</a></p></main><script src="/static/account.js" defer></script></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101018">
+<title>Mira AI · Account</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+:root{color-scheme:dark}body{min-height:100vh;display:grid;place-items:center;padding:24px 14px;background:radial-gradient(ellipse at 15% 0%,#30264a 0,transparent 42%),#101018;color:#f7f7fb;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.account{width:min(100%,560px);padding:clamp(20px,5vw,34px);border:1px solid #ffffff20;border-radius:26px;background:#ffffff0b;backdrop-filter:blur(24px);box-shadow:0 24px 80px #0005}.brand{display:flex;align-items:center;gap:12px;margin-bottom:8px}.mark{display:grid;place-items:center;width:42px;height:42px;border-radius:14px;background:linear-gradient(145deg,#d3c5ff,#8a72ec);color:#211936;font-size:23px}.muted,small{color:#aaa5b8}.account h1{font-size:25px;margin:0}.account h2{font-size:17px;margin:22px 0 12px}.account p{line-height:1.55}.field{display:grid;gap:6px;margin:12px 0}.field label{font-size:12px;color:#c6c1d1}.field input{width:100%;min-height:46px;padding:12px 14px;border:1px solid #ffffff2c;border-radius:12px;background:#ffffff0d;color:inherit;font:inherit}.field input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #b9a6ff;outline-offset:3px}.actions{display:flex;gap:10px;flex-wrap:wrap}.actions button,.primary{min-height:44px;padding:11px 16px;border:1px solid #ffffff20;border-radius:12px;background:#d8c5ff;color:#171321;font-weight:750;cursor:pointer}.actions .secondary{background:#ffffff0d;color:#eeeaf7}.actions button:disabled{opacity:.55;cursor:wait}.link{color:#cbbaff}.hidden{display:none!important}.panel{margin-top:18px;padding:16px;border:1px solid #ffffff1c;border-radius:16px;background:#ffffff06}.session{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #ffffff12}.session:last-child{border-bottom:0}.session button{flex-shrink:0;padding:8px 10px;border:1px solid #765469;border-radius:9px;background:#3a2635;color:#ffd7e2;cursor:pointer}.status{min-height:24px;margin:14px 0 4px;color:#d9d0f5}.status.error{color:#ffb6c1}.status.success{color:#9be6cb}.danger{border-color:#75404d!important;background:#38212b!important;color:#ffd9e0!important}.footer{margin-top:20px;font-size:12px}.account a{color:#cbbaff}@media(max-width:420px){.account{border-radius:20px}.session{align-items:flex-start;flex-direction:column}.session button{width:100%}}
+</style>
+</head>
+<body>
+<main class="account">
+<header class="brand"><span class="mark" aria-hidden="true">✦</span><div><h1>Mira AI account</h1><small>Private account and device settings</small></div></header>
+<p class="muted">Manage your profile, password, and signed-in devices.</p>
+<section id="register" class="panel">
+<h2>Create your account</h2>
+<div class="field"><label for="name">Display name</label><input id="name" autocomplete="name" maxlength="80" placeholder="Your name"></div>
+<div class="field"><label for="email">Email address</label><input id="email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com"></div>
+<div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" placeholder="At least 12 characters"></div>
+<div class="actions"><button id="signup" class="primary" type="button">Create account</button></div>
+<p>Already registered? <a href="#login" id="showLogin" class="link">Sign in</a></p>
+</section>
+<section id="login" class="panel hidden">
+<h2>Welcome back</h2>
+<div class="field"><label for="loginEmail">Email address</label><input id="loginEmail" type="email" autocomplete="username" placeholder="you@example.com"></div>
+<div class="field"><label for="loginPassword">Password</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Your password"></div>
+<div class="actions"><button id="signin" class="primary" type="button">Sign in</button></div>
+<p><a href="#forgot" id="showForgot" class="link">Forgot password?</a> · <a href="#register" id="showRegister" class="link">Create account</a></p>
+</section>
+<section id="forgot" class="panel hidden">
+<h2>Reset your password</h2>
+<div class="field"><label for="forgotEmail">Account email</label><input id="forgotEmail" type="email" autocomplete="email" placeholder="you@example.com"></div>
+<div class="actions"><button id="sendReset" type="button">Send reset link</button><button id="backLogin" class="secondary" type="button">Back to sign in</button></div>
+</section>
+<section id="profile" class="hidden">
+<div class="panel"><h2>Your profile</h2><p id="who" class="muted"></p>
+<div class="field"><label for="newName">Display name</label><input id="newName" maxlength="80" autocomplete="nickname"></div>
+<div class="actions"><button id="saveName" type="button">Save profile</button><button id="export" class="secondary" type="button">Export my data</button></div></div>
+<div class="panel"><h2>Password and security</h2>
+<div class="field"><label for="currentPassword">Current password</label><input id="currentPassword" type="password" autocomplete="current-password"></div>
+<div class="field"><label for="newPassword">New password</label><input id="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" placeholder="12–128 characters, letters and numbers"></div>
+<div class="actions"><button id="changePassword" type="button">Change password</button></div><small>Changing your password signs out your other devices.</small></div>
+<div class="panel"><h2>Sessions and devices</h2><div id="sessions" aria-live="polite"></div><small>Revoking a device signs it out immediately.</small></div>
+<div class="panel"><h2>Sign out</h2><div class="actions"><button id="logout" class="secondary" type="button">Sign out</button></div></div>
+<div class="panel"><h2>Delete account</h2><p class="muted">Permanently delete this account and its server-side conversations.</p><div class="field"><label for="deletePassword">Confirm current password</label><input id="deletePassword" type="password" autocomplete="current-password"></div><div class="actions"><button id="delete" class="danger" type="button">Permanently delete account</button></div></div>
+</section>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+<small>Password recovery requires SMTP configuration. Use HTTPS and set MIRA_COOKIE_SECURE=true for hosted deployments.</small>
+<p class="footer"><a href="/">← Return to Mira chat</a></p>
+</main>
+<script src="/static/account.js" defer></script>
+</body></html>
